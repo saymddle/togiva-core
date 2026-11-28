@@ -80,8 +80,21 @@ DATABASE_URL=postgres://postgres@localhost:5432/togiva_dev pnpm db:seed:dev   # 
 
 ## Supabase notes
 
-- Run migrations with the direct connection string as the `postgres` role; `create role` is permitted there. Grant `togiva_app, togiva_service` to the login the API uses.
+- Run migrations with the direct connection string as the `postgres` role; `create role` is permitted there. Grant `togiva_app, togiva_service` to the login the API uses **with the SET option**: on Postgres 16+ the role creator only gets ADMIN, and `set local role` fails without SET: `grant togiva_app, togiva_service to postgres with set true, inherit false;`
 - Do not add `togiva` to the PostgREST exposed schemas.
 - `auth.users.id` is the `user_profiles.id`; there is deliberately no FK into `auth`, to keep the schema portable.
 - Use the transaction pooler for the API; `SET LOCAL` keeps request context transaction-scoped, which is pooler-safe.
 - Backups/PITR: enable PITR on staging and production; restore testing is Phase 8.
+
+### Hosted project
+
+| | |
+| --- | --- |
+| Supabase org / project | `TOGIVA` / `TOGIVA`, ref `qaurqtsivqqkwvdktkcb`, `us-east-1`, free plan |
+| API URL | `https://qaurqtsivqqkwvdktkcb.supabase.co` |
+| Migrations | 0001–0010 applied 2026-11-28, recorded in `public.togiva_schema_migrations` with the repo checksums, so `pnpm db:migrate` continues from 0011 |
+| Runtime roles | `togiva_app`, `togiva_service` granted to `postgres` with SET |
+
+`public.togiva_schema_migrations` has RLS enabled and no grants to `anon`/`authenticated`, so PostgREST cannot read it. The schema was checked against a local run of the runner: columns, constraints, indexes, functions, policies, triggers, grants and seed rows match.
+
+Supabase advisors after migration (2026-11-28): no errors. Security: 11 `function_search_path_mutable` warnings on non-`SECURITY DEFINER` helpers (`current_user_id`, triggers, `loyalty_ledger_balance`, ...), and "RLS enabled, no policy" notices for the service-only tables, which is intended. Performance: unindexed composite foreign keys (125, informational), unused indexes (empty database), multiple permissive policies on `locations`, `customer_connection_codes` and `reward_location_eligibility` (by design), and no primary key on `campaign_locations` and `reward_performance_aggregates`.

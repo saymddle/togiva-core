@@ -68,6 +68,7 @@ See `LOYALTY_ENGINE.md`.
 | Clover adapter (OAuth, webhooks, orders, refunds) | ⬜ nothing verified against Clover docs or sandbox yet | POS |
 | Credential encryption helper (AES-GCM) for POS secrets | ⬜ | POS |
 | Data-retention purge jobs, support-access workflow | ⬜ | Security |
+| Hosted database: Supabase project `qaurqtsivqqkwvdktkcb` migrated through 0010 (see DATABASE.md) | ✅ | DevOps |
 | Deployment (staging/prod), monitoring, backups/PITR, restore tests | ⬜ | DevOps |
 
 ## Tests (2026-11-26)
@@ -101,7 +102,7 @@ Also verified manually: migrations apply on an empty database and are idempotent
 
 ## External dependencies still needed
 
-- Supabase projects (dev/staging/prod) or equivalent Postgres + Auth, with JWT secret or JWKS URL.
+- Supabase: one hosted project exists (`qaurqtsivqqkwvdktkcb`); separate staging/prod projects are still needed.
 - Production secret store for `CONNECTION_CODE_HMAC_KEYS` and the POS credential key.
 - Clover developer account, sandbox merchant and app credentials, and Mr. Cow merchant authorization for production.
 - Mr. Cow business inputs: loyalty earning rates, tier names/thresholds, reward catalog, real location list and franchise ownership records.
