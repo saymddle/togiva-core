@@ -50,6 +50,10 @@ beforeAll(async () => {
     pendingPeriodSeconds: 0, inactivityExpiryMonths: 12, pointsExpireAfterMonths: null,
   });
   expect(saved.status).toBe(200);
+  // Let the program have been running for a while, so older receipts can be claimed.
+  await h.admin.query("set session_replication_role = replica");
+  await h.admin.query("update togiva.loyalty_program_versions set effective_from = now() - interval '90 days' where organization_id = $1", [s.org]);
+  await h.admin.query("set session_replication_role = origin");
 });
 afterAll(async () => h?.close());
 
@@ -128,6 +132,19 @@ describe("missing points", () => {
     expect(linked.body.error.code).toBe("order_already_associated");
 
     expect((await post({ membershipNumber: "0000000000" })).status).toBe(404);
+
+    // Before the program existed.
+    await h.admin.query("set session_replication_role = replica");
+    await h.admin.query("update togiva.loyalty_program_versions set effective_from = now() - interval '3 days' where organization_id = $1 and effective_to is null", [s.org]);
+    await h.admin.query("set session_replication_role = origin");
+    try {
+      const early = await post({ purchasedOn: day(-10) });
+      expect(early.body.error.code).toBe("loyalty_program_unavailable");
+    } finally {
+      await h.admin.query("set session_replication_role = replica");
+      await h.admin.query("update togiva.loyalty_program_versions set effective_from = now() - interval '90 days' where organization_id = $1 and effective_to is null", [s.org]);
+      await h.admin.query("set session_replication_role = origin");
+    }
   });
 
   it("uses the earning rate that applied on the receipt date", async () => {
@@ -156,6 +173,8 @@ describe("missing points", () => {
     } finally {
       await h.admin.query("set session_replication_role = replica");
       await h.admin.query("update togiva.loyalty_program_versions set effective_from = $2 where id = $1", [v.id, saved.rows[0]!.effective_from]);
+      await h.admin.query("delete from togiva.loyalty_earning_rules where program_version_id = $1", [old.rows[0]!.id]);
+      await h.admin.query("delete from togiva.loyalty_program_versions where id = $1", [old.rows[0]!.id]);
       await h.admin.query("set session_replication_role = origin");
     }
   });
@@ -176,6 +195,15 @@ describe("counter link after a claim", () => {
       { method: "order_reference", provider: "fixture", externalOrderId: "c-500", idempotencyKey: `idem-${randomUUID()}` });
     expect(link.status, JSON.stringify(link.body)).toBe(409);
     expect(link.body.error.code).toBe("order_already_associated");
+  });
+});
+
+describe("rate on the receipt date", () => {
+  it("uses the rate in effect now for a receipt from today, even if it changed this morning", async () => {
+    const c = await h.fixtures.customer(s.org);
+    const r = await h.call(s.gm, "POST", `${storePath()}/missing-points`, { membershipNumber: c.membershipNumber, orderReference: "TODAY-1", purchasedOn: day(0), purchaseAmountMinor: 750 });
+    expect(r.status).toBe(201);
+    expect(r.body.points).toBe(750);
   });
 });
 

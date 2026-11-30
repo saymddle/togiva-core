@@ -121,6 +121,12 @@ export async function listStoreActivity(
 
 /** Today's date (YYYY-MM-DD) at the store. */
 const localDate = (at: Date, timezone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(at);
+/** 23:59:59 on a date in an IANA zone, as epoch ms. */
+function endOfDay(date: string, timezone: string): number {
+  const utc = Date.parse(`${date}T23:59:59Z`);
+  const wall = (zone: string) => Date.parse(new Date(utc).toLocaleString("sv-SE", { timeZone: zone }).replace(" ", "T") + "Z");
+  return utc + (wall("UTC") - wall(timezone));
+}
 const addDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
@@ -158,9 +164,10 @@ export async function requestMissingPoints(
   );
   if (linked.rowCount) throw new AppError("order_already_associated", "This order is already linked to a member, so its points come from the register");
 
-  // Midday at the store on the receipt date picks the version in effect that day.
-  const purchasedAt = new Date(`${input.purchasedOn}T12:00:00Z`);
-  const version = await versionAt(tx, program.id, purchasedAt) ?? await versionAt(tx, program.id, now);
+  // The receipt has no time, so use the end of that day at the store (or now, for today):
+  // the version in effect when the day closed, which never shortchanges a member after a rate increase.
+  const purchasedAt = new Date(Math.min(now.getTime(), endOfDay(input.purchasedOn, loc.timezone)));
+  const version = await versionAt(tx, program.id, purchasedAt);
   if (!version) throw new AppError("loyalty_program_unavailable", "The rewards program was not running on that date");
   const rules = (await rulesOf(tx, version.id)).filter((r) => r.ruleType === "base_rate");
   const result = evaluateEarning({

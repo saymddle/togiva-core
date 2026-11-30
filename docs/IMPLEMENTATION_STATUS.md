@@ -75,7 +75,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **118 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **119 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |
@@ -88,7 +88,7 @@ See `LOYALTY_ENGINE.md`.
 | `apps/api/test/loyalty-engine.test.ts` | 11 |
 | `apps/api/test/loyalty.test.ts` | 17 |
 | `apps/api/test/loyalty-admin.test.ts` | 6 |
-| `apps/api/test/loyalty-store.test.ts` | 6 |
+| `apps/api/test/loyalty-store.test.ts` | 7 |
 
 Also verified manually: migrations apply on an empty database and are idempotent on rerun; dev fixtures load; the API process starts, `/v1/health` reports the database, and a real token issued a code (`0871`, leading zero preserved) through HTTP.
 
