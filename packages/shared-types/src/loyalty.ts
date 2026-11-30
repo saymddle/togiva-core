@@ -231,8 +231,64 @@ export const AdjustmentRequestSummary = z.object({
   reviewedAt: z.iso.datetime({ offset: true }).nullable(),
   ledgerEntryId: z.string().nullable(),
   createdAt: z.iso.datetime({ offset: true }),
+  /** missing_purchase: a store's claim for a purchase the member forgot to link. */
+  kind: z.enum(["correction", "missing_purchase"]),
+  locationName: z.string().nullable(),
+  orderReference: z.string().nullable(),
+  /** YYYY-MM-DD, the receipt date. */
+  purchasedOn: z.string().nullable(),
+  purchaseAmountMinor: z.number().int().nullable(),
 });
 export type AdjustmentRequestSummary = z.infer<typeof AdjustmentRequestSummary>;
+
+// ---- Store: member lookup, loyalty activity, missing points -----------------
+
+/** What store staff see about a member: no contact details. */
+export const StoreMember = z.object({
+  organizationCustomerId: z.uuid(),
+  membershipNumber: z.string(),
+  /** First name and last initial, e.g. "Sam R." */
+  displayName: z.string(),
+  status: z.enum(["active", "suspended", "closed"]),
+  memberSince: z.iso.datetime({ offset: true }),
+  availablePoints: z.number().int(),
+  pendingPoints: z.number().int(),
+  lastVisitAt: z.iso.datetime({ offset: true }).nullable(),
+});
+export type StoreMember = z.infer<typeof StoreMember>;
+
+export const StoreActivityKind = z.enum(["purchase", "reward_applied", "deal_applied", "points_request"]);
+export const StoreActivityItem = z.object({
+  id: z.string(),
+  kind: StoreActivityKind,
+  occurredAt: z.iso.datetime({ offset: true }),
+  membershipNumber: z.string(),
+  memberName: z.string(),
+  /** Points earned, spent (negative) or asked for. null while a purchase waits for the register. */
+  points: z.number().int().nullable(),
+  amountMinor: z.number().int().nullable(),
+  orderReference: z.string().nullable(),
+  description: z.string(),
+  /**
+   * purchase: waiting | earned | needs_review | not_counted.
+   * points_request: pending | applied | rejected. Otherwise null.
+   */
+  status: z.string().nullable(),
+});
+export type StoreActivityItem = z.infer<typeof StoreActivityItem>;
+
+export const StoreMemberDetail = z.object({ member: StoreMember, activity: z.array(StoreActivityItem) });
+export type StoreMemberDetail = z.infer<typeof StoreMemberDetail>;
+
+export const MissingPointsRequest = z.object({
+  membershipNumber: z.string().trim().min(4).max(32),
+  orderReference: z.string().trim().min(1).max(40),
+  purchasedOn: z.iso.date(),
+  /** Food and drink on the receipt, before tax and tip, in minor units. */
+  purchaseAmountMinor: z.number().int().positive().max(100_000_00),
+  note: z.string().trim().max(300).optional(),
+});
+export type MissingPointsRequest = z.infer<typeof MissingPointsRequest>;
 
 // ---- Corporate administration: program settings, reward menu, deals ---------
 

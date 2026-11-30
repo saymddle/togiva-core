@@ -55,6 +55,12 @@ When the version in effect sets `inactivityExpiryMonths`, the daily `loyalty.poi
 
 A request (`loyalty.adjust.request`, at a location or organization-wide) changes nothing. A different person with `loyalty.adjust.approve` approves it, which appends an `adjustment` entry; a deduction may not take the available balance below zero. Rejections and approvals are audited.
 
+## At the store: member lookup, activity, missing points
+
+- `GET /v1/organizations/{id}/locations/{locationId}/loyalty/members/{membershipNumber}` (`customer.read_membership`): the member's balance, last visit and the last 20 things they did at this store. Staff see the first name and last initial only, never contact details. Every lookup is audited (`customer.membership_viewed`).
+- `GET .../locations/{locationId}/loyalty/activity` (`loyalty.read`, so managers rather than cashiers): orders linked at the counter (with the points they earned, or "waiting for the register"), rewards and deals applied, and points requests with their status. Newest first, paged.
+- `POST .../locations/{locationId}/loyalty/missing-points` (`loyalty.adjust.request`): the store enters the membership number, order number, receipt date and food-and-drink amount before tax and tip. The service works out the points with the base earning rate of the program version in effect that day (bonus rules are not applied) and files a `missing_purchase` adjustment request for corporate to approve. Receipts up to 30 days old and not before the member joined. One live claim per order per store (unique index, any letter case); an order already linked at the counter can't be claimed, and once claimed it can't be linked at the counter either.
+
 ## Program administration (corporate)
 
 - `GET/PUT /v1/organizations/{id}/loyalty/program`: the settings an organization edits (name, points per currency unit, rounding, which amounts count, refund window, inactivity expiry, per-earn expiry). The first save creates the program. Every save publishes a new immutable version effective at once; the previous version is retired at the same instant, so late POS reports still earn under the rules that applied then. Tiers and every rule other than the unconditional base rate carry over. Permission: `loyalty.read` to read, `loyalty.configure` to save.

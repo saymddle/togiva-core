@@ -12,6 +12,9 @@ import {
   DealInput,
   DealPatch,
   LoyaltyProgramAdmin,
+  MissingPointsRequest,
+  StoreActivityItem,
+  StoreMemberDetail,
   RewardAdmin,
   RewardInput,
   RewardPatch,
@@ -45,6 +48,7 @@ const OrderItemParams = OrgParams.extend({ itemId: z.uuid() });
 const AdjustmentParams = OrgParams.extend({ adjustmentId: z.uuid() });
 const RewardParams = OrgParams.extend({ rewardId: z.uuid() });
 const DealParams = OrgParams.extend({ dealId: z.uuid() });
+const MemberNumberParams = LocationParams.extend({ membershipNumber: z.string().regex(/^[0-9A-Za-z-]{4,32}$/) });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
 export const EnrollmentRequest = z.object({
@@ -207,6 +211,29 @@ export const v1 = {
     summary: "Request a points correction for a member (store-level)", description: "Creates a pending request. Balances change only after a different person approves it.",
     auth: "staff", permission: "loyalty.adjust.request", params: LocationParams, body: AdjustmentRequestInput.omit({ locationId: true }),
     response: AdjustmentRequestSummary, successStatus: 201, errors: ["unauthenticated", "forbidden", "not_found", "validation_failed", "loyalty_program_unavailable"],
+    status: "implemented", owner: "loyalty",
+  }),
+
+  getStoreMember: defineRoute({
+    id: "getStoreMember", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/members/{membershipNumber}",
+    summary: "Find a member by membership number: balance and what they did at this store",
+    description: "Shows first name and last initial only, never contact details. Each lookup is audited.",
+    auth: "staff", permission: "customer.read_membership", params: MemberNumberParams, response: StoreMemberDetail, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found"], status: "implemented", owner: "loyalty",
+  }),
+  listStoreActivity: defineRoute({
+    id: "listStoreActivity", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/activity",
+    summary: "Loyalty activity at this store, newest first",
+    description: "Member orders linked at the counter (and the points they earned), rewards and deals applied, and points requests with their status.",
+    auth: "staff", permission: "loyalty.read", params: LocationParams, query: PageQuery, response: Page(StoreActivityItem), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "loyalty",
+  }),
+  requestMissingPoints: defineRoute({
+    id: "requestMissingPoints", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/missing-points",
+    summary: "Ask for points a member missed on a purchase at this store",
+    description: "Points are worked out from the receipt amount with the base earning rate in effect that day. Creates a pending request for corporate to approve. One claim per order; an order already linked at the counter can't be claimed. Receipts up to 30 days old.",
+    auth: "staff", permission: "loyalty.adjust.request", params: LocationParams, body: MissingPointsRequest, response: AdjustmentRequestSummary, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "not_found", "validation_failed", "conflict", "order_already_associated", "loyalty_program_unavailable"],
     status: "implemented", owner: "loyalty",
   }),
 
