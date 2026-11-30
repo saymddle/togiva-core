@@ -20,6 +20,7 @@ while (running) {
       await tx.query("select togiva.enqueue_job('connection_codes.sweep', '{}'::jsonb, null, $1)", [`sweep:${minute}`]);
       await tx.query("select togiva.enqueue_job('loyalty.redemptions.sweep', '{}'::jsonb, null, $1)", [`sweep:${minute}`]);
       await tx.query("select togiva.enqueue_job('loyalty.reconcile', '{}'::jsonb, null, $1)", [`reconcile:${hour}`]);
+      await tx.query("select togiva.enqueue_job('loyalty.points.expire_inactive', '{}'::jsonb, null, $1)", [`expire-inactive:${Math.floor(hour / 24)}`]);
     });
   }
   const n = await worker.runOnce().catch((err) => { console.error("worker batch failed", err); return 0; });

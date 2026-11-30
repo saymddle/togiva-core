@@ -2,7 +2,9 @@
 
 Status: **implemented end to end in TOGIVA Core** (issue, lookup/reserve, release, associate, POS reconciliation, expiry sweeper). Points are awarded by the loyalty engine (Phase 4) from confirmed associations; the hand-off job is already enqueued.
 
-The code identifies a member at the counter. It is not a login, payment, redemption or authorization credential, and entering it never awards points. There is no customer-facing QR code in this workflow.
+The code identifies a member at the counter. It is not a login or payment credential, and entering it never awards points. There is no customer-facing QR code in this workflow.
+
+Rewards and deals ride on the same code: the member holds at most one reward and one deal on their order in the app, and the cashier who looked the code up sees them (`getCheckoutOrder`) and marks them applied (`applyOrderItem`). Only that cashier, at the store the item was held for, while the reservation is live (or up to 30 minutes after the order is linked) can apply them. See `LOYALTY_ENGINE.md`.
 
 ## Flow
 

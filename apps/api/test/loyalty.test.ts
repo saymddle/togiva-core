@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ActivityItem, IssuedRedemption, Wallet } from "@togiva/shared-types";
+import { ActivityItem, CheckoutOrder, DealSummary, OrderItem, Wallet } from "@togiva/shared-types";
 import { createHarness, type Harness } from "./harness.js";
 
 // Every program value below is synthetic test configuration, not any client's program.
@@ -8,12 +8,13 @@ let h: Harness;
 const s = {} as Record<"org" | "l1" | "l2" | "pos" | "program" | "version" | "tier1" | "tier2" | "cashier" | "cashier2" | "gm" | "admin1" | "admin2", string>;
 const key = () => `idem-${randomUUID()}`;
 
-async function createProgram(orgId: string, opts: { pendingPeriodSeconds?: number } = {}) {
+async function createProgram(orgId: string, opts: { pendingPeriodSeconds?: number; inactivityExpiryMonths?: number } = {}) {
   const p = await h.admin.query<{ id: string }>("insert into togiva.loyalty_programs (organization_id, name, status, currency) values ($1, 'Test Program', 'active', 'USD') returning id", [orgId]);
   const config = {
     eligibleAmount: { include: ["subtotal", "discount"], excludeProductRefs: [], excludeCategories: [] },
     rounding: "floor", pointsExpireAfterMonths: null, qualification: { metric: "qualifying_spend", period: "calendar_year" },
     pendingPeriodSeconds: opts.pendingPeriodSeconds ?? 0, earningLocations: "all_participating",
+    ...(opts.inactivityExpiryMonths ? { inactivityExpiryMonths: opts.inactivityExpiryMonths } : {}),
   };
   const v = await h.admin.query<{ id: string }>(
     "insert into togiva.loyalty_program_versions (organization_id, loyalty_program_id, version, status, config, effective_from, published_at) values ($1, $2, 1, 'published', $3, now() - interval '1 day', now()) returning id",
@@ -77,7 +78,28 @@ const wallet = async (user: string, orgId = s.org) => {
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   return Wallet.parse(r.body);
 };
-const redeemPath = (loc: string, action: "verify" | "complete") => `/v1/organizations/${s.org}/locations/${loc}/redemptions/${action}`;
+const orderPath = () => `/v1/me/organizations/${s.org}/order`;
+const hold = (user: string, kind: "reward" | "deal", refId: string, idempotencyKey = key(), locationId = s.l1) =>
+  h.call(user, "POST", `${orderPath()}/items`, { kind, refId, locationId, idempotencyKey });
+
+/** The member shows a fresh four-digit code at the store; the cashier looks it up. Returns the checkout (reservation) path. */
+async function checkout(user: string, cashier = s.cashier, loc = s.l1) {
+  const issued = await h.call(user, "POST", `/v1/me/organizations/${s.org}/connection-codes`, { locationId: loc });
+  expect(issued.status, JSON.stringify(issued.body)).toBe(201);
+  const look = await h.call(cashier, "POST", `/v1/organizations/${s.org}/locations/${loc}/connection-codes/lookup`, { code: issued.body.code, idempotencyKey: key() });
+  expect(look.status, JSON.stringify(look.body)).toBe(200);
+  return `/v1/organizations/${s.org}/locations/${loc}/connection-reservations/${look.body.reservationId}`;
+}
+
+async function addDeal(opts: { name: string; type?: string; amountMinor?: number; audience?: "all_members" | "new_members"; validDays?: number; limit?: number; locations?: string[] }) {
+  const r = await h.admin.query<{ id: string }>(
+    `insert into togiva.deals (organization_id, name, deal_type, amount_minor, currency, audience, valid_days_after_join, per_customer_limit, per_customer_limit_period, all_participating_locations, status)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active') returning id`,
+    [s.org, opts.name, opts.type ?? "free_item", opts.amountMinor ?? null, opts.amountMinor === undefined ? null : "USD", opts.audience ?? "all_members",
+      opts.validDays ?? null, opts.limit ?? null, opts.limit ? "lifetime" : null, !opts.locations]);
+  for (const l of opts.locations ?? []) await h.admin.query("insert into togiva.deal_location_eligibility (organization_id, deal_id, location_id) values ($1, $2, $3)", [s.org, r.rows[0]!.id, l]);
+  return r.rows[0]!.id;
+}
 
 beforeAll(async () => {
   h = await createHarness();
@@ -224,66 +246,175 @@ describe("rewards and redemption", () => {
     expect(byId.get(elsewhere)).toEqual(["not_available_at_location"]);
   });
 
-  it("debits on issue, completes exactly once at the right store, and replays idempotently", async () => {
+  it("holds a reward on the order and lets the cashier apply it once, at the right store", async () => {
     const m = await member();
     await purchase(s.org, m.oc, 3000);
     const reward = await addReward({ cost: 20, name: "Free Fries", stock: 5 });
     const idem = key();
-    const issued = await h.call(m.user, "POST", `/v1/me/organizations/${s.org}/redemptions`, { rewardId: reward, locationId: s.l1, idempotencyKey: idem });
-    expect(issued.status, JSON.stringify(issued.body)).toBe(201);
-    const red = IssuedRedemption.parse(issued.body);
-    expect(red.token).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    const added = await hold(m.user, "reward", reward, idem);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const item = OrderItem.parse(added.body);
+    expect(item).toMatchObject({ kind: "reward", status: "held", pointsCost: 20, name: "Free Fries" });
     expect((await wallet(m.user)).availablePoints).toBe(10);
-    const stored = await h.admin.query("select * from togiva.reward_redemptions where id = $1", [red.id]);
-    expect(JSON.stringify(stored.rows[0])).not.toContain(red.token);
 
-    const replay = await h.call(m.user, "POST", `/v1/me/organizations/${s.org}/redemptions`, { rewardId: reward, locationId: s.l1, idempotencyKey: idem });
+    const replay = await hold(m.user, "reward", reward, idem);
     expect(replay.status).toBe(200);
-    expect(replay.body.token).toBe(red.token);
+    expect(replay.body.id).toBe(item.id);
     expect((await wallet(m.user)).availablePoints).toBe(10);
-    expect((await h.call(m.user, "GET", `/v1/me/organizations/${s.org}/redemptions/${red.id}`)).body.token).toBe(red.token);
+    const second = await hold(m.user, "reward", await addReward({ cost: 1 }));
+    expect(second.body.error.code).toBe("order_slot_taken");
+    expect((await h.call(m.user, "GET", orderPath())).body).toMatchObject({ reward: { id: item.id }, deal: null });
 
-    expect((await h.call(s.cashier2, "POST", redeemPath(s.l2, "verify"), { token: red.token })).body.error.code).toBe("redemption_wrong_location");
-    expect((await h.call(s.cashier2, "POST", redeemPath(s.l1, "verify"), { token: red.token })).status).toBe(403);
-    const v = await h.call(s.cashier, "POST", redeemPath(s.l1, "verify"), { token: red.token.toLowerCase().replace(/-/g, " ") });
-    expect(v.status).toBe(200);
-    expect(v.body).toMatchObject({ status: "issued", reward: { name: "Free Fries" }, customer: { firstName: "Casey" } });
-    expect(v.body.customer.membershipLast4).toHaveLength(4);
+    const co = await checkout(m.user);
+    expect((await h.call(s.cashier2, "GET", `${co}/order`)).status).toBe(403);
+    const order = CheckoutOrder.parse((await h.call(s.cashier, "GET", `${co}/order`)).body);
+    expect(order.customer.firstName).toBe("Casey");
+    expect(order.items.map((i) => [i.id, i.status])).toEqual([[item.id, "held"]]);
 
     const [a, b] = await Promise.all([
-      h.call(s.cashier, "POST", redeemPath(s.l1, "complete"), { token: red.token, terminalId: "t1" }),
-      h.call(s.cashier, "POST", redeemPath(s.l1, "complete"), { token: red.token, terminalId: "t2" }),
+      h.call(s.cashier, "POST", `${co}/order/items/${item.id}/apply`),
+      h.call(s.cashier, "POST", `${co}/order/items/${item.id}/apply`),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
-    expect((await h.call(m.user, "DELETE", `/v1/me/organizations/${s.org}/redemptions/${red.id}`)).body.error.code).toBe("redemption_already_completed");
+    expect([a.body, b.body].find((x) => x.status)).toMatchObject({ status: "applied" });
+    expect((await h.call(s.cashier, "GET", `${co}/order`)).body.items[0].status).toBe("applied");
+    expect((await h.call(m.user, "DELETE", `${orderPath()}/items/${item.id}`)).body.error.code).toBe("order_item_unavailable");
+    expect((await h.call(m.user, "GET", orderPath())).body).toEqual({ reward: null, deal: null });
     const inv = await h.admin.query("select quantity_reserved, quantity_redeemed from togiva.reward_inventory where reward_id = $1", [reward]);
     expect(inv.rows[0]).toEqual({ quantity_reserved: 0, quantity_redeemed: 1 });
-    expect((await h.call(s.cashier, "POST", redeemPath(s.l1, "verify"), { token: "ZZZZ-ZZZZ-ZZZZ-ZZZZ" })).body.error.code).toBe("redemption_invalid");
+    expect((await wallet(m.user)).availablePoints).toBe(10);
   });
 
-  it("refuses when points are short, and returns points on cancel or expiry", async () => {
+  it("only shows and applies items held for the cashier's store, on the cashier's own checkout", async () => {
+    const m = await member();
+    await purchase(s.org, m.oc, 3000);
+    const item = (await hold(m.user, "reward", await addReward({ cost: 5 }), key(), s.l2)).body;
+    const co = await checkout(m.user);
+    expect((await h.call(s.cashier, "GET", `${co}/order`)).body.items).toEqual([]);
+    expect((await h.call(s.cashier, "POST", `${co}/order/items/${item.id}/apply`)).body.error.code).toBe("order_item_unavailable");
+    expect((await h.call(s.gm, "GET", `${co}/order`)).body.error.code).toBe("connection_code_not_reserved_by_you");
+    const stranger = await member();
+    const theirs = (await hold(stranger.user, "reward", await addReward({ cost: 0 }))).body;
+    expect((await h.call(s.cashier, "POST", `${co}/order/items/${theirs.id}/apply`)).status).toBe(404);
+  });
+
+  it("refuses when points are short, and returns points when a hold is removed or expires", async () => {
     const m = await member();
     await purchase(s.org, m.oc, 1500);
     const big = await addReward({ cost: 500 });
-    expect((await h.call(m.user, "POST", `/v1/me/organizations/${s.org}/redemptions`, { rewardId: big, locationId: s.l1, idempotencyKey: key() })).body.error.code).toBe("insufficient_points");
+    expect((await hold(m.user, "reward", big)).body.error.code).toBe("insufficient_points");
 
     const small = await addReward({ cost: 10 });
-    const one = (await h.call(m.user, "POST", `/v1/me/organizations/${s.org}/redemptions`, { rewardId: small, locationId: s.l1, idempotencyKey: key() })).body;
+    const one = (await hold(m.user, "reward", small)).body;
     expect((await wallet(m.user)).availablePoints).toBe(5);
-    expect((await h.call(m.user, "DELETE", `/v1/me/organizations/${s.org}/redemptions/${one.id}`)).status).toBe(204);
+    expect((await h.call(m.user, "DELETE", `${orderPath()}/items/${one.id}`)).status).toBe(204);
     expect((await wallet(m.user)).availablePoints).toBe(15);
 
-    const two = (await h.call(m.user, "POST", `/v1/me/organizations/${s.org}/redemptions`, { rewardId: small, locationId: s.l1, idempotencyKey: key() })).body;
+    const two = (await hold(m.user, "reward", small)).body;
+    const co = await checkout(m.user);
     await h.admin.query("update togiva.reward_redemptions set expires_at = now() - interval '1 second' where id = $1", [two.id]);
-    expect((await h.call(s.cashier, "POST", redeemPath(s.l1, "complete"), { token: two.token })).body.error.code).toBe("redemption_expired");
+    expect((await h.call(s.cashier, "POST", `${co}/order/items/${two.id}/apply`)).body.error.code).toBe("order_item_unavailable");
     await h.admin.query("select togiva.enqueue_job('loyalty.redemptions.sweep', '{}'::jsonb, null, $1)", [key()]);
     await runJobs();
     expect((await wallet(m.user)).availablePoints).toBe(15);
     const mine = (await h.call(m.user, "GET", `/v1/me/organizations/${s.org}/redemptions`)).body.items as { id: string; status: string }[];
     expect(mine.map((x) => x.status)).toEqual(["expired", "cancelled"]);
+    // A new hold is allowed once the old one has lapsed.
+    expect((await hold(m.user, "reward", small)).status).toBe(201);
+  });
+});
 
-    const other = await member();
-    expect((await h.call(other.user, "GET", `/v1/me/organizations/${s.org}/redemptions/${two.id}`)).status).toBe(404);
+describe("deals and the sign-up gift", () => {
+  it("grants the sign-up gift at enrollment and lets it be used once", async () => {
+    const gift = await addDeal({ name: "Free milk tea", audience: "new_members", validDays: 7 });
+    const user = await h.fixtures.user({ firstName: "Newbie" });
+    const joined = await h.call(user, "POST", `/v1/me/organizations/${s.org}/enrollment`, { firstName: "Newbie" });
+    expect(joined.status, JSON.stringify(joined.body)).toBe(201);
+    const list = (await h.call(user, "GET", `/v1/me/organizations/${s.org}/deals?locationId=${s.l1}`)).body.items as DealSummary[];
+    const g = list.find((d) => d.id === gift)!;
+    expect(g).toMatchObject({ welcomeGift: true, dealType: "free_item", eligibility: { eligible: true, reasons: [] } });
+    const days = (Date.parse(g.expiresAt!) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(6.9);
+    expect(days).toBeLessThan(7.1);
+
+    const item = OrderItem.parse((await hold(user, "deal", gift)).body);
+    expect(item).toMatchObject({ kind: "deal", status: "held", pointsCost: 0, deal: { dealType: "free_item" } });
+    const other = await addDeal({ name: "Other deal" });
+    expect((await hold(user, "deal", other)).body.error.code).toBe("order_slot_taken");
+
+    const co = await checkout(user);
+    expect((await h.call(s.cashier, "GET", `${co}/order`)).body.items.map((i: OrderItem) => i.name)).toEqual(["Free milk tea"]);
+    expect((await h.call(s.cashier, "POST", `${co}/order/items/${item.id}/apply`)).body.status).toBe("applied");
+    const after = (await h.call(user, "GET", `/v1/me/organizations/${s.org}/deals`)).body.items as DealSummary[];
+    expect(after.find((d) => d.id === gift)).toBeUndefined();
+    expect((await hold(user, "deal", gift)).body.error.code).toBe("deal_unavailable");
+
+    // Members who joined before the gift existed never see it.
+    const old = await member();
+    const theirs = (await h.call(old.user, "GET", `/v1/me/organizations/${s.org}/deals`)).body.items as DealSummary[];
+    expect(theirs.find((d) => d.id === gift)).toBeUndefined();
+    expect((await hold(old.user, "deal", gift)).status).toBe(404);
+  });
+
+  it("stops offering an unused gift after its window", async () => {
+    const gift = await addDeal({ name: "Lapsing gift", audience: "new_members", validDays: 7 });
+    const user = await h.fixtures.user({ firstName: "Late" });
+    await h.call(user, "POST", `/v1/me/organizations/${s.org}/enrollment`, { firstName: "Late" });
+    await h.admin.query("update togiva.member_deals set expires_at = now() - interval '1 minute' where deal_id = $1", [gift]);
+    const list = (await h.call(user, "GET", `/v1/me/organizations/${s.org}/deals`)).body.items as DealSummary[];
+    expect(list.find((d) => d.id === gift)).toBeUndefined();
+    const r = await hold(user, "deal", gift);
+    expect(r.body.error.code).toBe("deal_unavailable");
+    expect(r.body.error.details.reasons).toEqual(["expired"]);
+    await h.admin.query("select togiva.enqueue_job('loyalty.redemptions.sweep', '{}'::jsonb, null, $1)", [key()]);
+    await runJobs();
+    expect((await h.admin.query("select status from togiva.member_deals where deal_id = $1", [gift])).rows[0]!.status).toBe("expired");
+  });
+
+  it("enforces store availability and per-member limits", async () => {
+    const m = await member();
+    const deal = await addDeal({ name: "$1 off", type: "amount_off", amountMinor: 100, limit: 1 });
+    const l2only = await addDeal({ name: "Store two only", locations: [s.l2] });
+    const list = (await h.call(m.user, "GET", `/v1/me/organizations/${s.org}/deals?locationId=${s.l1}`)).body.items as DealSummary[];
+    expect(list.find((d) => d.id === l2only)!.eligibility!.reasons).toEqual(["not_available_at_location"]);
+    expect(list.find((d) => d.id === deal)).toMatchObject({ amountMinor: 100, currency: "USD", welcomeGift: false });
+    expect((await hold(m.user, "deal", l2only)).body.error.code).toBe("deal_unavailable");
+
+    const item = (await hold(m.user, "deal", deal)).body;
+    const co = await checkout(m.user);
+    expect((await h.call(s.cashier, "POST", `${co}/order/items/${item.id}/apply`)).status).toBe(200);
+    const again = await hold(m.user, "deal", deal);
+    expect(again.body.error.code).toBe("deal_unavailable");
+    expect(again.body.error.details.reasons).toEqual(["limit_reached"]);
+  });
+});
+
+describe("points expiry after inactivity", () => {
+  it("expires the available balance after the configured months without a purchase, once", async () => {
+    const org = await h.fixtures.organization({ slug: "expiry-org" });
+    const p = await createProgram(org, { inactivityExpiryMonths: 12 });
+    const account = async (lastEarn: string) => {
+      const c = await h.fixtures.customer(org);
+      const a = await h.admin.query<{ id: string }>(
+        "insert into togiva.loyalty_accounts (organization_id, organization_customer_id, loyalty_program_id, opened_at) values ($1, $2, $3, now() - interval '2 years') returning id",
+        [org, c.organizationCustomerId, p.programId]);
+      await h.admin.query(
+        `insert into togiva.loyalty_ledger (organization_id, loyalty_account_id, entry_type, points, source_type, source_id, idempotency_key, occurred_at)
+         values ($1, $2, 'earn', 500, 'migration', $5, $3, now() - $4::interval)`,
+        [org, a.rows[0]!.id, key(), lastEarn, a.rows[0]!.id]);
+      await h.admin.query("select togiva.refresh_loyalty_projection($1)", [a.rows[0]!.id]);
+      return { id: a.rows[0]!.id, user: c.userId };
+    };
+    const idle = await account("13 months");
+    const active = await account("11 months");
+    for (let i = 0; i < 2; i++) {
+      await h.admin.query("select togiva.enqueue_job('loyalty.points.expire_inactive', '{}'::jsonb, null, $1)", [key()]);
+      await runJobs();
+    }
+    const entries = async (id: string) => (await h.admin.query("select entry_type, points from togiva.loyalty_ledger where loyalty_account_id = $1 order by id", [id])).rows;
+    expect(await entries(idle.id)).toEqual([{ entry_type: "earn", points: "500" }, { entry_type: "expiration", points: "-500" }]);
+    expect(await entries(active.id)).toEqual([{ entry_type: "earn", points: "500" }]);
+    expect((await wallet(idle.user, org)).availablePoints).toBe(0);
   });
 });
 

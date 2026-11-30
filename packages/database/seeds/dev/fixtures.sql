@@ -63,5 +63,10 @@ insert into togiva.rewards (id, organization_id, loyalty_program_id, name, descr
   ('00000000-0000-4000-8000-0000000000b6', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000b1', 'Fixture Reward Small', 'Development placeholder', 'side', 25, 'active'),
   ('00000000-0000-4000-8000-0000000000b7', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000b1', 'Fixture Reward Large', 'Development placeholder', 'food', 100, 'active')
 on conflict (id) do nothing;
+-- Placeholder deals: one open to every member, one sign-up gift for new members.
+insert into togiva.deals (id, organization_id, name, description, deal_type, amount_minor, currency, audience, valid_days_after_join, per_customer_limit, per_customer_limit_period, status) values
+  ('00000000-0000-4000-8000-0000000000b8', '00000000-0000-4000-8000-000000000001', 'Fixture Deal', 'Development placeholder', 'amount_off', 100, 'USD', 'all_members', null, 1, 'week', 'active'),
+  ('00000000-0000-4000-8000-0000000000b9', '00000000-0000-4000-8000-000000000001', 'Fixture Welcome Gift', 'Development placeholder', 'free_item', null, null, 'new_members', 7, null, null, 'active')
+on conflict (id) do nothing;
 
 commit;

@@ -37,12 +37,19 @@ If the member already spent the points, the balance goes negative and future ear
 - `dataStatus` is `pending_updates` while one of the member's purchases awaits POS confirmation or the earning job.
 - Activity merges a sale's earn and bonus rows into one item and adds unconfirmed purchases as `purchase_pending` with 0 points.
 
-## Rewards and redemption
+## The order: rewards and deals on the four-digit code
 
-- Eligibility (`insufficient_points`, `tier_required`, `not_available_at_location`, `limit_reached`, `out_of_stock`, `not_yet_available`, `expired`) is computed server-side for the caller.
-- Issuing debits the points at once (`redeem`), reserves inventory, and returns an 80-bit token shown as `XXXX-XXXX-XXXX-XXXX`. The token is derived with the server HMAC key from the redemption id, so it can be shown again to its owner and returned on an idempotent retry; only its SHA-256 is stored. It is never the four-digit connection code.
-- Staff verify (read-only) and complete (exactly once, row-locked) at the issuing location with `rewards.redeem.verify`.
-- Cancel by the member, or expiry (`loyalty.redemptions.sweep`, every minute), appends a `redeem_reversal` and releases inventory.
+The member adds rewards and deals to their order in the app; the cashier applies them after identifying the member with the four-digit connection code. There is no other redemption credential (the 16-character token was retired in migration 0011).
+
+- **One reward and one deal per order.** Enforced by unique partial indexes on held rows (`reward_redemptions_one_held`, `deal_redemptions_one_held`) and a per-member row lock; a second add returns `order_slot_taken`.
+- **Rewards.** Eligibility (`insufficient_points`, `tier_required`, `not_available_at_location`, `limit_reached`, `out_of_stock`, `not_yet_available`, `expired`) is computed server-side. Holding debits the points at once (`redeem`) and reserves inventory, so the balance shown is what can really be spent. The hold lasts the reward's `redemption_ttl_seconds`.
+- **Deals** (`deals`) cost no points: `free_item`, `fixed_price`, `amount_off` or `percent_off`, an optional minimum purchase, store eligibility, a per-member limit and a running window. `all_members` deals are open to every member; `new_members` deals are the sign-up gift: granted at enrollment (`member_deals`) and usable for `valid_days_after_join` days.
+- **At the counter.** After `lookupConnectionCode`, `getCheckoutOrder` shows the cashier the items held for their store; `applyOrderItem` marks one applied exactly once (row lock). Only the cashier holding the reservation can do this, while it is live or up to 30 minutes after the order was linked. Items held for another store are not shown and cannot be applied there.
+- **Release.** The member can remove an item (`removeOrderItem`). `loyalty.redemptions.sweep` (every minute) ends lapsed holds: a reward's points come back with a `redeem_reversal` and inventory is released. Unused sign-up gifts expire after their window.
+
+## Points expiry after inactivity
+
+When the version in effect sets `inactivityExpiryMonths`, the daily `loyalty.points.expire_inactive` job expires the whole available balance of a member whose last purchase (or account opening, with none) is older than that: one `expiration` entry, idempotent per account and last activity. Pending points are untouched.
 
 ## Adjustments
 
@@ -57,6 +64,6 @@ A request (`loyalty.adjust.request`, at a location or organization-wide) changes
 These need a decision from the organization before they can be configured:
 
 - Tier downgrade: when a tier lapses (end of period, grace period, never).
-- Points expiry: `pointsExpireAfterMonths` is recorded per entry; the expiring job needs the consumption order (oldest first is typical).
+- Per-entry points expiry: `pointsExpireAfterMonths` is recorded per entry but not enforced; inactivity expiry is.
 - Whether a refund after points were spent should claw back into a negative balance (current behaviour) or be absorbed.
 - Reversing a completed redemption when its order is refunded.

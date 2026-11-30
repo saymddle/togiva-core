@@ -1,7 +1,8 @@
 import { reconcileAssociation } from "../connection-codes/reconcile.js";
 import { reconcileLedger } from "../loyalty/adjustments.js";
 import { processAssociation, processTransactionChange } from "../loyalty/earning.js";
-import { sweepExpiredRedemptions } from "../loyalty/redemptions.js";
+import { expireInactivePoints } from "../loyalty/expiry.js";
+import { sweepExpiredHolds } from "../loyalty/order.js";
 import type { JobHandler } from "./queue.js";
 
 /** Expires stale codes and lapsed reservations across all locations. */
@@ -15,6 +16,7 @@ export const coreJobHandlers: Record<string, JobHandler> = {
   "connection_association.reconcile": reconcileAssociation,
   "loyalty.process_association": processAssociation,
   "loyalty.process_transaction_change": processTransactionChange,
-  "loyalty.redemptions.sweep": sweepExpiredRedemptions,
+  "loyalty.redemptions.sweep": sweepExpiredHolds,
+  "loyalty.points.expire_inactive": expireInactivePoints,
   "loyalty.reconcile": reconcileLedger,
 };

@@ -47,10 +47,11 @@ See `LOYALTY_ENGINE.md`.
 | Tier progression (promotion) | ✅ | Downgrade policy not configurable yet (see open questions) |
 | Refund and void reversals (`loyalty.process_transaction_change`) | ✅ | Trigger on `pos_transactions`; compensating entries only |
 | Wallet, activity, rewards catalog with server-side eligibility | ✅ | |
-| Redemption tokens: issue, re-show, cancel, staff verify/complete, expiry sweep, inventory | ✅ | 80-bit token, only SHA-256 stored |
+| Order on the four-digit code: hold one reward + one deal, cashier view/apply on their checkout, hold expiry sweep, inventory | ✅ | Replaces the 16-character redemption token (retired) |
+| Deals (free item, set price, $ or % off; store and per-member limits) and the sign-up gift (granted at enrollment, N days) | ✅ | Admin API comes with the corporate console step |
 | Manual adjustments with two-person approval | ✅ | |
 | Ledger reconciliation (`loyalty.reconcile`, hourly) | ✅ | |
-| Points expiry job | ⬜ | `points_expire_at` is recorded; the expiring job needs a business rule (FIFO etc.) |
+| Points expiry after inactivity (`inactivityExpiryMonths`, daily job) | ✅ | Per-entry expiry (`pointsExpireAfterMonths`) is still not enforced |
 | Loyalty program, tier, rule and reward administration API (corporate console) | ⬜ | Next; until then configure with SQL or the dev seed |
 | Reversing a completed redemption (e.g. refunded order) | ⬜ | |
 
@@ -73,7 +74,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **101 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **106 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |

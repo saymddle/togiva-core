@@ -4,7 +4,8 @@ import type { Database, Queryable } from "@togiva/database";
 import { registerRoute } from "../../http/register.js";
 import { decideAdjustment, listAdjustments, requestAdjustment } from "./adjustments.js";
 import { getWallet, listActivity, listRewards } from "./customer.js";
-import type { RedemptionService } from "./redemptions.js";
+import { listDeals } from "./deals.js";
+import { addOrderItem, applyOrderItem, getCheckoutOrder, getMemberOrder, listRedemptions, removeOrderItem } from "./order.js";
 
 /*
  * Loyalty routes. Authorization (customer membership, staff permission at the
@@ -13,25 +14,27 @@ import type { RedemptionService } from "./redemptions.js";
  * the service role because the ledger, balances and redemptions are written
  * only by the loyalty engine.
  */
-export function loyaltyRoutes(app: FastifyInstance, db: Database, redemptions: RedemptionService): void {
+export function loyaltyRoutes(app: FastifyInstance, db: Database): void {
   const svc = <T>(ctx: { userId: string | null; requestId: string }, fn: (tx: Queryable) => Promise<T>) => db.asService(ctx, fn);
 
   registerRoute(app, db, v1.getWallet, ({ ctx, params }) => svc(ctx, (tx) => getWallet(tx, ctx.userId!, params.organizationId)));
   registerRoute(app, db, v1.listActivity, ({ ctx, params, query }) => svc(ctx, (tx) => listActivity(tx, ctx.userId!, params.organizationId, query)));
   registerRoute(app, db, v1.listRewards, ({ ctx, params, query }) => svc(ctx, (tx) => listRewards(tx, ctx.userId!, params.organizationId, query)));
 
-  registerRoute(app, db, v1.issueRedemption, async ({ ctx, params, body, setStatus }) => {
-    const { created, redemption } = await svc(ctx, (tx) => redemptions.issue(tx, ctx.userId!, params.organizationId, body));
+  registerRoute(app, db, v1.listDeals, ({ ctx, params, query }) => svc(ctx, (tx) => listDeals(tx, ctx.userId!, params.organizationId, query)));
+  registerRoute(app, db, v1.getMyOrder, ({ ctx, params }) => svc(ctx, (tx) => getMemberOrder(tx, ctx.userId!, params.organizationId)));
+  registerRoute(app, db, v1.addOrderItem, async ({ ctx, params, body, setStatus }) => {
+    const { created, item } = await svc(ctx, (tx) => addOrderItem(tx, ctx.userId!, params.organizationId, body));
     if (!created) setStatus(200);
-    return redemption;
+    return item;
   });
-  registerRoute(app, db, v1.listMyRedemptions, ({ ctx, params, query }) => svc(ctx, (tx) => redemptions.listMine(tx, ctx.userId!, params.organizationId, query)));
-  registerRoute(app, db, v1.getMyRedemption, ({ ctx, params }) => svc(ctx, (tx) => redemptions.showMine(tx, ctx.userId!, params.organizationId, params.redemptionId)));
-  registerRoute(app, db, v1.cancelMyRedemption, ({ ctx, params }) => svc(ctx, (tx) => redemptions.cancelMine(tx, ctx.userId!, params.organizationId, params.redemptionId)));
+  registerRoute(app, db, v1.removeOrderItem, ({ ctx, params }) => svc(ctx, (tx) => removeOrderItem(tx, ctx.userId!, params.organizationId, params.itemId)));
+  registerRoute(app, db, v1.listMyRedemptions, ({ ctx, params, query }) => svc(ctx, (tx) => listRedemptions(tx, ctx.userId!, params.organizationId, query)));
 
-  registerRoute(app, db, v1.verifyRedemption, ({ ctx, params, body }) => svc(ctx, (tx) => redemptions.verify(tx, params.organizationId, params.locationId, body.token)));
-  registerRoute(app, db, v1.completeRedemption, ({ ctx, params, body }) =>
-    svc(ctx, (tx) => redemptions.complete(tx, { userId: ctx.userId! }, params.organizationId, params.locationId, body)));
+  registerRoute(app, db, v1.getCheckoutOrder, ({ ctx, params }) =>
+    svc(ctx, (tx) => getCheckoutOrder(tx, ctx.userId!, params.organizationId, params.locationId, params.reservationId)));
+  registerRoute(app, db, v1.applyOrderItem, ({ ctx, params }) =>
+    svc(ctx, (tx) => applyOrderItem(tx, ctx.userId!, params.organizationId, params.locationId, params.reservationId, params.itemId)));
 
   registerRoute(app, db, v1.requestLocationAdjustment, ({ ctx, params, body }) =>
     svc(ctx, (tx) => requestAdjustment(tx, { userId: ctx.userId! }, params.organizationId, { ...body, locationId: params.locationId })));

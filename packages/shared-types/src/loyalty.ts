@@ -19,6 +19,8 @@ export const LoyaltyProgramVersionConfig = z.object({
   rounding: z.enum(["floor", "round", "ceil"]),
   /** Points expire this many months after being earned; null = never. */
   pointsExpireAfterMonths: z.number().int().positive().nullable(),
+  /** The whole available balance expires after this many months without a purchase; null or absent = never. */
+  inactivityExpiryMonths: z.number().int().positive().nullable().optional(),
   qualification: z.object({
     metric: z.enum(["qualifying_spend", "qualifying_visits", "qualifying_points"]),
     period: z.enum(["calendar_year", "rolling_12_months", "lifetime"]),
@@ -95,25 +97,6 @@ export const RewardSummary = z.object({
 });
 export type RewardSummary = z.infer<typeof RewardSummary>;
 
-export const IssueRedemptionRequest = z.object({
-  rewardId: z.uuid(),
-  locationId: z.uuid(),
-  idempotencyKey: z.string().min(8).max(128),
-});
-
-/** Redemption credential: high-entropy token (shown as QR or short text), never the 4-digit connection code. */
-export const IssuedRedemption = z.object({
-  id: z.uuid(),
-  rewardId: z.uuid(),
-  locationId: z.uuid(),
-  status: z.enum(["issued", "completed", "expired", "cancelled", "reversed"]),
-  token: z.string(),
-  pointsCost: z.number().int(),
-  expiresAt: z.iso.datetime({ offset: true }),
-});
-export type IssuedRedemption = z.infer<typeof IssuedRedemption>;
-export type IssueRedemptionRequest = z.infer<typeof IssueRedemptionRequest>;
-
 // ---- Phase 4: engine inputs and staff/customer loyalty DTOs ----------------
 
 /**
@@ -136,28 +119,89 @@ export type EarningRuleConditions = z.infer<typeof EarningRuleConditions>;
 
 export const RedemptionStatus = z.enum(["issued", "completed", "expired", "cancelled", "reversed"]);
 
-/** What a cashier sees when a customer presents a redemption token. Minimal identification only. */
-export const RedemptionVerification = z.object({
+/** A past or current reward redemption, for the member's history. */
+export const CustomerRedemption = z.object({
   id: z.uuid(),
-  status: RedemptionStatus,
-  reward: z.object({ id: z.uuid(), name: z.string(), posDiscountRef: z.string().nullable() }),
-  customer: z.object({ firstName: z.string().nullable(), membershipLast4: z.string() }),
+  rewardId: z.uuid(),
+  rewardName: z.string(),
   locationId: z.uuid(),
+  status: RedemptionStatus,
+  pointsCost: z.number().int(),
   expiresAt: z.iso.datetime({ offset: true }),
   completedAt: z.iso.datetime({ offset: true }).nullable(),
 });
-export type RedemptionVerification = z.infer<typeof RedemptionVerification>;
-
-export const RedemptionTokenRequest = z.object({
-  token: z.string().trim().min(8).max(64),
-  terminalId: z.string().max(64).optional(),
-});
-
-export const CustomerRedemption = IssuedRedemption.omit({ token: true }).extend({
-  rewardName: z.string(),
-  completedAt: z.iso.datetime({ offset: true }).nullable(),
-});
 export type CustomerRedemption = z.infer<typeof CustomerRedemption>;
+
+// ---- Deals and the order carried on the four-digit code ---------------------
+
+export const DealType = z.enum(["free_item", "fixed_price", "amount_off", "percent_off"]);
+export const DealIneligibility = z.enum(["not_available_at_location", "limit_reached", "not_yet_available", "expired", "already_used"]);
+
+/** A deal as the member sees it. Deals cost no points. */
+export const DealSummary = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  imageRef: z.string().nullable(),
+  dealType: DealType,
+  amountMinor: z.number().int().nullable(),
+  percentOff: z.number().nullable(),
+  currency: z.string().nullable(),
+  minPurchaseMinor: z.number().int(),
+  /** True for a gift granted at sign-up. */
+  welcomeGift: z.boolean(),
+  /** When this member can no longer use it (deal end, or gift expiry). */
+  expiresAt: z.iso.datetime({ offset: true }).nullable(),
+  locationIds: z.array(z.uuid()).nullable(),
+  eligibility: z.object({ eligible: z.boolean(), reasons: z.array(DealIneligibility) }).nullable(),
+});
+export type DealSummary = z.infer<typeof DealSummary>;
+
+export const OrderItemKind = z.enum(["reward", "deal"]);
+
+/** A reward or deal held on the member's order until a cashier applies it. */
+export const OrderItem = z.object({
+  id: z.uuid(),
+  kind: OrderItemKind,
+  /** The reward or deal id. */
+  refId: z.uuid(),
+  name: z.string(),
+  locationId: z.uuid(),
+  status: z.enum(["held", "applied", "released", "expired"]),
+  /** Points held for a reward; 0 for a deal. */
+  pointsCost: z.number().int(),
+  holdExpiresAt: z.iso.datetime({ offset: true }),
+  appliedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Deal terms the cashier needs. Null for rewards. */
+  deal: z.object({ dealType: DealType, amountMinor: z.number().int().nullable(), percentOff: z.number().nullable(), currency: z.string().nullable(), minPurchaseMinor: z.number().int() }).nullable(),
+  /** POS discount or item reference configured by the organization. */
+  posDiscountRef: z.string().nullable(),
+});
+export type OrderItem = z.infer<typeof OrderItem>;
+
+/** What the member has on their order: at most one reward and one deal. */
+export const MemberOrder = z.object({
+  reward: OrderItem.nullable(),
+  deal: OrderItem.nullable(),
+});
+export type MemberOrder = z.infer<typeof MemberOrder>;
+
+export const AddOrderItemRequest = z.object({
+  kind: OrderItemKind,
+  /** The reward or deal id. */
+  refId: z.uuid(),
+  locationId: z.uuid(),
+  idempotencyKey: z.string().min(8).max(128),
+});
+export type AddOrderItemRequest = z.infer<typeof AddOrderItemRequest>;
+
+/** What the cashier sees for the identified member: held items at this store only. */
+export const CheckoutOrder = z.object({
+  reservationId: z.uuid(),
+  customer: z.object({ firstName: z.string().nullable(), membershipLast4: z.string() }),
+  items: z.array(OrderItem),
+});
+export type CheckoutOrder = z.infer<typeof CheckoutOrder>;
 
 export const AdjustmentRequestInput = z.object({
   organizationCustomerId: z.uuid(),

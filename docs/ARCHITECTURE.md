@@ -60,7 +60,7 @@ See `SECURITY_AND_TENANCY.md`. Summary: shared database with `organization_id` o
 - Input is only POS-confirmed data: a `customer_transaction_associations` row in `confirmed` plus its `pos_transactions` row. The connection workflow enqueues `loyalty.process_association`; the loyalty worker computes eligible spend from the normalized transaction and the program version in effect at purchase time.
 - Output is `loyalty_ledger` entries with idempotency keys like `earn:<pos_transaction_id>` (unique per organization), so a transaction can never earn twice. Refunds/voids post `refund_reversal`/`void_reversal` entries. Redemptions post `redeem` debits; cancellations post `redeem_reversal`.
 - `loyalty_balance_projections` and `loyalty_qualification_progress` are rebuildable read models. Redeemable points and qualifying spend are separate columns, so redeeming never reduces tier progress.
-- Redemption tokens (`reward_redemptions.token_hash`) are high-entropy and separate from connection codes.
+- There is no separate redemption credential: rewards and deals are held on the member's order and applied by the cashier holding the four-digit code's reservation (`apps/api/src/modules/loyalty/order.ts`). `reward_redemptions.token_hash` remains only for rows created before migration 0011.
 
 ## POS integration framework (Phase 7 design, schema and interface in place)
 

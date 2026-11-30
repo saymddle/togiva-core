@@ -10,8 +10,11 @@ import {
   CustomerMembership,
   IssueConnectionCodeRequest,
   IssuedConnectionCode,
-  IssuedRedemption,
-  IssueRedemptionRequest,
+  AddOrderItemRequest,
+  CheckoutOrder,
+  DealSummary,
+  MemberOrder,
+  OrderItem,
   LocationSummary,
   LookupConnectionCodeRequest,
   Me,
@@ -20,8 +23,6 @@ import {
   PageQuery,
   CustomerRedemption,
   RedemptionStatus,
-  RedemptionTokenRequest,
-  RedemptionVerification,
   RewardSummary,
   TransactionAssociation,
   Wallet,
@@ -32,7 +33,7 @@ const OrgParams = z.object({ organizationId: z.uuid() });
 const SlugParams = z.object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,62}$/) });
 const LocationParams = OrgParams.extend({ locationId: z.uuid() });
 const ReservationParams = LocationParams.extend({ reservationId: z.uuid() });
-const RedemptionParams = OrgParams.extend({ redemptionId: z.uuid() });
+const OrderItemParams = OrgParams.extend({ itemId: z.uuid() });
 const AdjustmentParams = OrgParams.extend({ adjustmentId: z.uuid() });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
@@ -144,42 +145,51 @@ export const v1 = {
     auth: "customer", params: OrgParams, query: PageQuery.extend({ locationId: z.uuid().optional() }), response: Page(RewardSummary), successStatus: 200,
     errors: ["unauthenticated", "membership_required", "loyalty_program_unavailable"], status: "implemented", owner: "loyalty",
   }),
-  issueRedemption: defineRoute({
-    id: "issueRedemption", method: "POST", path: "/v1/me/organizations/{organizationId}/redemptions", summary: "Reserve points for a reward and get a redemption token",
-    description: "Debits the points immediately and returns a high-entropy token (never the four-digit connection code) for the cashier. Unused tokens expire after the reward's TTL and the points are returned. Idempotent per idempotencyKey: a retry returns the same redemption with 200.",
-    auth: "customer", params: OrgParams, body: IssueRedemptionRequest, response: IssuedRedemption, successStatus: 201,
-    errors: ["unauthenticated", "membership_required", "loyalty_program_unavailable", "not_found", "location_not_participating", "insufficient_points", "reward_unavailable", "conflict", "idempotency_conflict"],
+  listDeals: defineRoute({
+    id: "listDeals", method: "GET", path: "/v1/me/organizations/{organizationId}/deals", summary: "Deals the member can use, with per-member eligibility",
+    description: "Running deals for all members plus the member's own unexpired sign-up gifts. Deals cost no points. Pass locationId to evaluate store availability.",
+    auth: "customer", params: OrgParams, query: z.object({ locationId: z.uuid().optional() }), response: z.object({ items: z.array(DealSummary) }), successStatus: 200,
+    errors: ["unauthenticated", "membership_required"], status: "implemented", owner: "loyalty",
+  }),
+  getMyOrder: defineRoute({
+    id: "getMyOrder", method: "GET", path: "/v1/me/organizations/{organizationId}/order", summary: "The reward and deal held on the member's order",
+    description: "Shown under the four-digit code. Holds that expired or were applied are not included.",
+    auth: "customer", params: OrgParams, response: MemberOrder, successStatus: 200,
+    errors: ["unauthenticated", "membership_required"], status: "implemented", owner: "loyalty",
+  }),
+  addOrderItem: defineRoute({
+    id: "addOrderItem", method: "POST", path: "/v1/me/organizations/{organizationId}/order/items", summary: "Add a reward or deal to the order (one of each)",
+    description: "A reward's points are taken at once and returned if the hold expires or is removed. A cashier applies held items after identifying the member with the four-digit code. Idempotent per idempotencyKey: a retry returns the same item with 200.",
+    auth: "customer", params: OrgParams, body: AddOrderItemRequest, response: OrderItem, successStatus: 201,
+    errors: ["unauthenticated", "membership_required", "loyalty_program_unavailable", "not_found", "location_not_participating", "insufficient_points", "reward_unavailable", "deal_unavailable", "order_slot_taken", "conflict", "idempotency_conflict"],
     status: "implemented", owner: "loyalty",
   }),
+  removeOrderItem: defineRoute({
+    id: "removeOrderItem", method: "DELETE", path: "/v1/me/organizations/{organizationId}/order/items/{itemId}", summary: "Remove a held reward or deal; a reward's points come back",
+    auth: "customer", params: OrderItemParams, successStatus: 204,
+    errors: ["unauthenticated", "membership_required", "not_found", "order_item_unavailable"], status: "implemented", owner: "loyalty",
+  }),
   listMyRedemptions: defineRoute({
-    id: "listMyRedemptions", method: "GET", path: "/v1/me/organizations/{organizationId}/redemptions", summary: "The caller's redemptions, newest first",
+    id: "listMyRedemptions", method: "GET", path: "/v1/me/organizations/{organizationId}/redemptions", summary: "The caller's reward redemptions, newest first",
     auth: "customer", params: OrgParams, query: PageQuery.extend({ status: RedemptionStatus.optional() }), response: Page(CustomerRedemption), successStatus: 200,
     errors: ["unauthenticated", "membership_required", "loyalty_program_unavailable"], status: "implemented", owner: "loyalty",
   }),
-  getMyRedemption: defineRoute({
-    id: "getMyRedemption", method: "GET", path: "/v1/me/organizations/{organizationId}/redemptions/{redemptionId}", summary: "Show an unused redemption token again",
-    auth: "customer", params: RedemptionParams, response: IssuedRedemption, successStatus: 200,
-    errors: ["unauthenticated", "membership_required", "not_found", "redemption_invalid", "redemption_expired"], status: "implemented", owner: "loyalty",
-  }),
-  cancelMyRedemption: defineRoute({
-    id: "cancelMyRedemption", method: "DELETE", path: "/v1/me/organizations/{organizationId}/redemptions/{redemptionId}", summary: "Cancel an unused redemption and get the points back",
-    auth: "customer", params: RedemptionParams, successStatus: 204,
-    errors: ["unauthenticated", "membership_required", "not_found", "redemption_already_completed"], status: "implemented", owner: "loyalty",
-  }),
 
   // ---- Loyalty: store staff ---------------------------------------------------
-  verifyRedemption: defineRoute({
-    id: "verifyRedemption", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/redemptions/verify",
-    summary: "Check a customer's reward token without using it", auth: "staff", permission: "rewards.redeem.verify",
-    params: LocationParams, body: RedemptionTokenRequest, response: RedemptionVerification, successStatus: 200,
-    errors: ["unauthenticated", "forbidden", "redemption_invalid", "redemption_expired", "redemption_already_completed", "redemption_wrong_location"],
+  getCheckoutOrder: defineRoute({
+    id: "getCheckoutOrder", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/connection-reservations/{reservationId}/order",
+    summary: "Rewards and deals the identified member has held for this store",
+    description: "Call after lookupConnectionCode. Only the cashier holding the reservation can read it, while the reservation is live or up to 30 minutes after the order was linked.",
+    auth: "staff", permission: "rewards.redeem.verify", params: ReservationParams, response: CheckoutOrder, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "connection_code_not_reserved_by_you", "connection_code_reservation_expired"],
     status: "implemented", owner: "loyalty",
   }),
-  completeRedemption: defineRoute({
-    id: "completeRedemption", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/redemptions/complete",
-    summary: "Mark a reward as handed over (exactly once)", auth: "staff", permission: "rewards.redeem.verify",
-    params: LocationParams, body: RedemptionTokenRequest, response: RedemptionVerification, successStatus: 200,
-    errors: ["unauthenticated", "forbidden", "redemption_invalid", "redemption_expired", "redemption_already_completed", "redemption_wrong_location"],
+  applyOrderItem: defineRoute({
+    id: "applyOrderItem", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/connection-reservations/{reservationId}/order/items/{itemId}/apply",
+    summary: "Mark a held reward or deal as applied to this checkout (exactly once)",
+    description: "The cashier rings the reward or deal into the POS, then calls this. Concurrent calls serialize: one succeeds, the rest get order_item_unavailable.",
+    auth: "staff", permission: "rewards.redeem.verify", params: ReservationParams.extend({ itemId: z.uuid() }), response: OrderItem, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "connection_code_not_reserved_by_you", "connection_code_reservation_expired", "order_item_unavailable"],
     status: "implemented", owner: "loyalty",
   }),
   requestLocationAdjustment: defineRoute({

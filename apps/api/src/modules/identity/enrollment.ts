@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { Database } from "@togiva/database";
 import { isPgError, PgErrorCode } from "@togiva/database";
+import { grantWelcomeDeals } from "../loyalty/deals.js";
 import type { EnrollmentRequest } from "@togiva/api-contracts";
 import type { CustomerMembership } from "@togiva/shared-types";
 import { AppError } from "../../errors.js";
@@ -64,6 +65,7 @@ export async function enroll(db: Database, ctx: { userId: string; requestId: str
         [organizationId, ocId, c.type, c.granted, c.policyVersion],
       );
     }
+    await grantWelcomeDeals(tx, organizationId, ocId);
     await tx.query("select togiva.write_audit($1, 'customer.enrolled', 'organization_customer', $2)", [organizationId, ocId]);
     return true;
   });

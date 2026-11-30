@@ -27,10 +27,9 @@ export const ApiErrorCode = z.enum([
   "loyalty_program_unavailable",
   "insufficient_points",
   "reward_unavailable",
-  "redemption_invalid",
-  "redemption_expired",
-  "redemption_already_completed",
-  "redemption_wrong_location",
+  "deal_unavailable",
+  "order_slot_taken",
+  "order_item_unavailable",
   "internal_error",
 ]);
 export type ApiErrorCode = z.infer<typeof ApiErrorCode>;
