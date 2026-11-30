@@ -48,7 +48,8 @@ See `LOYALTY_ENGINE.md`.
 | Refund and void reversals (`loyalty.process_transaction_change`) | ✅ | Trigger on `pos_transactions`; compensating entries only |
 | Wallet, activity, rewards catalog with server-side eligibility | ✅ | |
 | Order on the four-digit code: hold one reward + one deal, cashier view/apply on their checkout, hold expiry sweep, inventory | ✅ | Replaces the 16-character redemption token (retired) |
-| Deals (free item, set price, $ or % off; store and per-member limits) and the sign-up gift (granted at enrollment, N days) | ✅ | Admin API comes with the corporate console step |
+| Deals (free item, set price, $ or % off; store and per-member limits) and the sign-up gift (granted at enrollment, N days) | ✅ | |
+| Corporate administration API: program settings (publishes a new version), reward menu, deals and sign-up gifts, all audited | ✅ | Console screens in mr-cow-applications |
 | Manual adjustments with two-person approval | ✅ | |
 | Ledger reconciliation (`loyalty.reconcile`, hourly) | ✅ | |
 | Points expiry after inactivity (`inactivityExpiryMonths`, daily job) | ✅ | Per-entry expiry (`pointsExpireAfterMonths`) is still not enforced |
@@ -74,7 +75,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **106 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **112 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |

@@ -55,6 +55,13 @@ When the version in effect sets `inactivityExpiryMonths`, the daily `loyalty.poi
 
 A request (`loyalty.adjust.request`, at a location or organization-wide) changes nothing. A different person with `loyalty.adjust.approve` approves it, which appends an `adjustment` entry; a deduction may not take the available balance below zero. Rejections and approvals are audited.
 
+## Program administration (corporate)
+
+- `GET/PUT /v1/organizations/{id}/loyalty/program`: the settings an organization edits (name, points per currency unit, rounding, which amounts count, refund window, inactivity expiry, per-earn expiry). The first save creates the program. Every save publishes a new immutable version effective at once; the previous version is retired at the same instant, so late POS reports still earn under the rules that applied then. Tiers and every rule other than the unconditional base rate carry over. Permission: `loyalty.read` to read, `loyalty.configure` to save.
+- `GET/POST /v1/organizations/{id}/loyalty/rewards`, `PATCH .../rewards/{rewardId}`: the reward menu (points cost, category, status, stores, POS discount reference, availability window, per-member limit, how long it stays on an order). Rewards already on an order keep the points they were added for.
+- `GET/POST /v1/organizations/{id}/deals`, `PATCH .../deals/{dealId}`: deals and sign-up gifts (`audience: new_members` with `validDaysAfterJoin`). Each deal type's required terms are checked on create and again on update after merging with the stored deal.
+- Reward and deal changes need `rewards.manage` (`rewards.read` to list), organization-wide. Every change is written to the audit log.
+
 ## Reconciliation
 
 `loyalty.reconcile` (hourly) recomputes every account from the ledger, records an integration error where the cached projection's time-independent totals had drifted, and rebuilds all projections.

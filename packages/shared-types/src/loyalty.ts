@@ -220,6 +220,7 @@ export const AdjustmentDecisionInput = z.object({
 export const AdjustmentRequestSummary = z.object({
   id: z.uuid(),
   organizationCustomerId: z.uuid(),
+  membershipNumber: z.string(),
   locationId: z.uuid().nullable(),
   points: z.number().int(),
   qualifyingAmountMinor: z.number().int(),
@@ -232,3 +233,178 @@ export const AdjustmentRequestSummary = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 });
 export type AdjustmentRequestSummary = z.infer<typeof AdjustmentRequestSummary>;
+
+// ---- Corporate administration: program settings, reward menu, deals ---------
+
+const Iso = z.iso.datetime({ offset: true });
+export const CatalogStatus = z.enum(["draft", "active", "paused", "retired"]);
+export const LimitPeriod = z.enum(["day", "week", "month", "year", "lifetime"]);
+
+/**
+ * The settings an organization edits for its program. Saving publishes a new
+ * immutable program version effective immediately; tiers and bonus rules of
+ * the previous version carry over unchanged.
+ */
+export const ProgramSettings = z.object({
+  name: z.string().trim().min(1).max(80),
+  /** Points per one major currency unit of eligible spend (e.g. 100 per $1). */
+  pointsPerUnit: z.number().positive().max(100_000),
+  rounding: z.enum(["floor", "round", "ceil"]),
+  eligibleAmountInclude: z.array(EligibleAmountComponent).min(1),
+  /** Seconds after purchase before points become available (refund window). */
+  pendingPeriodSeconds: z.number().int().nonnegative().max(30 * 86_400),
+  /** The whole balance expires after this many months without a purchase; null = never. */
+  inactivityExpiryMonths: z.number().int().positive().max(120).nullable(),
+  /** Each earn expires this many months after it was earned; null = never. */
+  pointsExpireAfterMonths: z.number().int().positive().max(120).nullable(),
+});
+export type ProgramSettings = z.infer<typeof ProgramSettings>;
+
+export const UpdateProgramSettingsRequest = ProgramSettings.extend({
+  /** Required when the program is created; must match the program's currency afterwards. */
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+export type UpdateProgramSettingsRequest = z.infer<typeof UpdateProgramSettingsRequest>;
+
+export const LoyaltyProgramAdmin = z.object({
+  id: z.uuid(),
+  status: z.enum(["draft", "active", "retired"]),
+  currency: z.string(),
+  version: z.number().int().positive(),
+  publishedAt: Iso.nullable(),
+  settings: ProgramSettings,
+  /** Bonus and conditional earning rules carried in the current version. */
+  otherRuleCount: z.number().int().nonnegative(),
+  tierCount: z.number().int().nonnegative(),
+});
+export type LoyaltyProgramAdmin = z.infer<typeof LoyaltyProgramAdmin>;
+
+const nullableText = (max: number) => z.string().trim().max(max).nullable();
+
+export const RewardAdmin = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  category: RewardCategory,
+  pointsCost: z.number().int().nonnegative(),
+  status: CatalogStatus,
+  imageRef: z.string().nullable(),
+  posDiscountRef: z.string().nullable(),
+  availableFrom: Iso.nullable(),
+  availableUntil: Iso.nullable(),
+  /** null = every participating location */
+  locationIds: z.array(z.uuid()).nullable(),
+  perCustomerLimit: z.number().int().positive().nullable(),
+  perCustomerLimitPeriod: LimitPeriod.nullable(),
+  /** How long the reward stays on the member's order before the points come back. */
+  holdTtlSeconds: z.number().int(),
+  updatedAt: Iso,
+});
+export type RewardAdmin = z.infer<typeof RewardAdmin>;
+
+/** Reward fields as sent by the console. PATCH sends any subset; POST fills the rest with defaults. */
+const RewardFields = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: nullableText(500),
+  category: RewardCategory,
+  pointsCost: z.number().int().nonnegative().max(10_000_000),
+  status: CatalogStatus,
+  imageRef: nullableText(500),
+  posDiscountRef: nullableText(120),
+  availableFrom: Iso.nullable(),
+  availableUntil: Iso.nullable(),
+  locationIds: z.array(z.uuid()).nullable(),
+  perCustomerLimit: z.number().int().positive().nullable(),
+  perCustomerLimitPeriod: LimitPeriod.nullable(),
+  holdTtlSeconds: z.number().int().min(60).max(86_400),
+});
+export const RewardInput = RewardFields.extend({
+  description: RewardFields.shape.description.default(null),
+  status: RewardFields.shape.status.default("draft"),
+  imageRef: RewardFields.shape.imageRef.default(null),
+  posDiscountRef: RewardFields.shape.posDiscountRef.default(null),
+  availableFrom: RewardFields.shape.availableFrom.default(null),
+  availableUntil: RewardFields.shape.availableUntil.default(null),
+  locationIds: RewardFields.shape.locationIds.default(null),
+  perCustomerLimit: RewardFields.shape.perCustomerLimit.default(null),
+  perCustomerLimitPeriod: RewardFields.shape.perCustomerLimitPeriod.default(null),
+  holdTtlSeconds: RewardFields.shape.holdTtlSeconds.default(1800),
+});
+export type RewardInput = z.input<typeof RewardInput>;
+export const RewardPatch = RewardFields.partial();
+export type RewardPatch = z.infer<typeof RewardPatch>;
+
+export const DealAudience = z.enum(["all_members", "new_members"]);
+
+export const DealAdmin = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  description: z.string().nullable(),
+  imageRef: z.string().nullable(),
+  dealType: DealType,
+  amountMinor: z.number().int().nullable(),
+  percentOff: z.number().nullable(),
+  currency: z.string().nullable(),
+  minPurchaseMinor: z.number().int(),
+  /** new_members: granted once at sign-up (the sign-up gift). */
+  audience: DealAudience,
+  validDaysAfterJoin: z.number().int().nullable(),
+  perCustomerLimit: z.number().int().nullable(),
+  perCustomerLimitPeriod: LimitPeriod.nullable(),
+  startsAt: Iso.nullable(),
+  endsAt: Iso.nullable(),
+  locationIds: z.array(z.uuid()).nullable(),
+  holdTtlSeconds: z.number().int(),
+  posDiscountRef: z.string().nullable(),
+  status: CatalogStatus,
+  updatedAt: Iso,
+});
+export type DealAdmin = z.infer<typeof DealAdmin>;
+
+const DealFields = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: nullableText(500),
+  imageRef: nullableText(500),
+  dealType: DealType,
+  amountMinor: z.number().int().nonnegative().nullable(),
+  percentOff: z.number().positive().max(100).nullable(),
+  currency: z.string().regex(/^[A-Z]{3}$/).nullable(),
+  minPurchaseMinor: z.number().int().nonnegative(),
+  audience: DealAudience,
+  validDaysAfterJoin: z.number().int().positive().max(365).nullable(),
+  perCustomerLimit: z.number().int().positive().nullable(),
+  perCustomerLimitPeriod: LimitPeriod.nullable(),
+  startsAt: Iso.nullable(),
+  endsAt: Iso.nullable(),
+  locationIds: z.array(z.uuid()).nullable(),
+  holdTtlSeconds: z.number().int().min(60).max(86_400),
+  posDiscountRef: nullableText(120),
+  status: CatalogStatus,
+});
+const f = DealFields.shape;
+const DealDefaults = DealFields.extend({
+  description: f.description.default(null), imageRef: f.imageRef.default(null), amountMinor: f.amountMinor.default(null),
+  percentOff: f.percentOff.default(null), currency: f.currency.default(null), minPurchaseMinor: f.minPurchaseMinor.default(0),
+  audience: f.audience.default("all_members"), validDaysAfterJoin: f.validDaysAfterJoin.default(null), perCustomerLimit: f.perCustomerLimit.default(null),
+  perCustomerLimitPeriod: f.perCustomerLimitPeriod.default(null), startsAt: f.startsAt.default(null), endsAt: f.endsAt.default(null),
+  locationIds: f.locationIds.default(null), holdTtlSeconds: f.holdTtlSeconds.default(1800), posDiscountRef: f.posDiscountRef.default(null),
+  status: f.status.default("draft"),
+});
+export type DealFields = z.infer<typeof DealFields>;
+
+/** Cross-field rules shared by create and (after merging with the stored deal) update. */
+export function dealProblems(d: DealFields): string[] {
+  const p: string[] = [];
+  if ((d.dealType === "fixed_price" || d.dealType === "amount_off") && (d.amountMinor === null || d.currency === null)) p.push("amountMinor and currency are required for this deal type");
+  if (d.dealType === "percent_off" && d.percentOff === null) p.push("percentOff is required for a percent-off deal");
+  if (d.audience === "new_members" && d.validDaysAfterJoin === null) p.push("validDaysAfterJoin is required for a sign-up gift");
+  if (d.startsAt && d.endsAt && Date.parse(d.endsAt) <= Date.parse(d.startsAt)) p.push("endsAt must be after startsAt");
+  return p;
+}
+
+export const DealInput = DealDefaults.superRefine((d, ctx) => {
+  for (const message of dealProblems(d)) ctx.addIssue({ code: "custom", message });
+});
+export type DealInput = z.input<typeof DealInput>;
+export const DealPatch = DealFields.partial();
+export type DealPatch = z.infer<typeof DealPatch>;
