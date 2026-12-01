@@ -92,7 +92,7 @@ DATABASE_URL=postgres://postgres@localhost:5432/togiva_dev pnpm db:seed:dev   # 
 | --- | --- |
 | Supabase org / project | `TOGIVA` / `TOGIVA`, ref `qaurqtsivqqkwvdktkcb`, `us-east-1`, free plan |
 | API URL | `https://qaurqtsivqqkwvdktkcb.supabase.co` |
-| Migrations | 0001–0010 applied 2026-11-28 and 0011 on 2026-11-30, recorded in `public.togiva_schema_migrations` with the repo checksums, so `pnpm db:migrate` continues from 0012 |
+| Migrations | 0001–0010 applied 2026-11-28, 0011 on 2026-11-30 and 0012 on 2026-12-01, recorded in `public.togiva_schema_migrations` with the repo checksums, so `pnpm db:migrate` continues from 0013 |
 | Runtime roles | `togiva_app`, `togiva_service` granted to `postgres` with SET |
 
 `public.togiva_schema_migrations` has RLS enabled and no grants to `anon`/`authenticated`, so PostgREST cannot read it. The schema was checked against a local run of the runner: columns, constraints, indexes, functions, policies, triggers, grants and seed rows match.

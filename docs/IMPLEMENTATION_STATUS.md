@@ -70,7 +70,7 @@ See `LOYALTY_ENGINE.md`.
 | Clover adapter (OAuth, webhooks, orders, refunds) | ⬜ nothing verified against Clover docs or sandbox yet | POS |
 | Credential encryption helper (AES-GCM) for POS secrets | ⬜ | POS |
 | Data-retention purge jobs, support-access workflow | ⬜ | Security |
-| Hosted database: Supabase project `qaurqtsivqqkwvdktkcb` migrated through 0011; 0012 not yet applied (see DATABASE.md) | ✅ | DevOps |
+| Hosted database: Supabase project `qaurqtsivqqkwvdktkcb` migrated through 0012 (see DATABASE.md) | ✅ | DevOps |
 | Deployment (staging/prod), monitoring, backups/PITR, restore tests | ⬜ | DevOps |
 
 ## Tests (2026-11-26)
