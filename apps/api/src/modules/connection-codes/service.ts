@@ -254,6 +254,15 @@ export class ConnectionCodeService {
         }
       }
 
+      if (input.externalOrderId) {
+        // The store already asked corporate for this order's points by hand.
+        const claimed = await this.db.asService({ userId: null }, (svc) => svc.query(
+          `select 1 from togiva.loyalty_adjustment_requests where organization_id = $1 and location_id = $2 and kind = 'missing_purchase'
+              and lower(order_reference) = lower($3) and status in ('pending', 'approved', 'applied') limit 1`,
+          [organizationId, locationId, input.externalOrderId]));
+        if (claimed.rowCount) throw new AppError("order_already_associated", "Points for this order were already requested by the store");
+      }
+
       let row: AssociationRow;
       try {
         await tx.query("savepoint cc_assoc");

@@ -2,9 +2,11 @@ import type { FastifyInstance } from "fastify";
 import { v1 } from "@togiva/api-contracts";
 import type { Database, Queryable } from "@togiva/database";
 import { registerRoute } from "../../http/register.js";
+import { createDeal, createReward, getProgramSettings, listDealCatalog, listRewardCatalog, updateDeal, updateProgramSettings, updateReward } from "./admin.js";
 import { decideAdjustment, listAdjustments, requestAdjustment } from "./adjustments.js";
 import { getWallet, listActivity, listRewards } from "./customer.js";
 import { listDeals } from "./deals.js";
+import { getStoreMember, listStoreActivity, requestMissingPoints } from "./store.js";
 import { addOrderItem, applyOrderItem, getCheckoutOrder, getMemberOrder, listRedemptions, removeOrderItem } from "./order.js";
 
 /*
@@ -38,8 +40,22 @@ export function loyaltyRoutes(app: FastifyInstance, db: Database): void {
 
   registerRoute(app, db, v1.requestLocationAdjustment, ({ ctx, params, body }) =>
     svc(ctx, (tx) => requestAdjustment(tx, { userId: ctx.userId! }, params.organizationId, { ...body, locationId: params.locationId })));
+  registerRoute(app, db, v1.getStoreMember, ({ ctx, params }) =>
+    svc(ctx, (tx) => getStoreMember(tx, params.organizationId, params.locationId, params.membershipNumber)));
+  registerRoute(app, db, v1.listStoreActivity, ({ ctx, params, query }) => svc(ctx, (tx) => listStoreActivity(tx, params.organizationId, params.locationId, query)));
+  registerRoute(app, db, v1.requestMissingPoints, ({ ctx, params, body }) =>
+    svc(ctx, (tx) => requestMissingPoints(tx, { userId: ctx.userId! }, params.organizationId, params.locationId, body)));
   registerRoute(app, db, v1.requestAdjustment, ({ ctx, params, body }) => svc(ctx, (tx) => requestAdjustment(tx, { userId: ctx.userId! }, params.organizationId, body)));
   registerRoute(app, db, v1.listAdjustments, ({ ctx, params, query }) => svc(ctx, (tx) => listAdjustments(tx, params.organizationId, query)));
   registerRoute(app, db, v1.decideAdjustment, ({ ctx, params, body }) =>
     svc(ctx, (tx) => decideAdjustment(tx, { userId: ctx.userId! }, params.organizationId, params.adjustmentId, body.decision, body.note)));
+
+  registerRoute(app, db, v1.getProgramSettings, ({ ctx, params }) => svc(ctx, (tx) => getProgramSettings(tx, params.organizationId)));
+  registerRoute(app, db, v1.updateProgramSettings, ({ ctx, params, body }) => svc(ctx, (tx) => updateProgramSettings(tx, { userId: ctx.userId! }, params.organizationId, body)));
+  registerRoute(app, db, v1.listRewardCatalog, ({ ctx, params }) => svc(ctx, (tx) => listRewardCatalog(tx, params.organizationId)));
+  registerRoute(app, db, v1.createReward, ({ ctx, params, body }) => svc(ctx, (tx) => createReward(tx, { userId: ctx.userId! }, params.organizationId, body)));
+  registerRoute(app, db, v1.updateReward, ({ ctx, params, body }) => svc(ctx, (tx) => updateReward(tx, { userId: ctx.userId! }, params.organizationId, params.rewardId, body)));
+  registerRoute(app, db, v1.listDealCatalog, ({ ctx, params }) => svc(ctx, (tx) => listDealCatalog(tx, params.organizationId)));
+  registerRoute(app, db, v1.createDeal, ({ ctx, params, body }) => svc(ctx, (tx) => createDeal(tx, { userId: ctx.userId! }, params.organizationId, body)));
+  registerRoute(app, db, v1.updateDeal, ({ ctx, params, body }) => svc(ctx, (tx) => updateDeal(tx, { userId: ctx.userId! }, params.organizationId, params.dealId, body)));
 }

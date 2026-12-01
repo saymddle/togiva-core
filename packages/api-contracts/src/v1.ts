@@ -8,6 +8,17 @@ import {
   ConnectionCodeReservation,
   ConnectionCodeState,
   CustomerMembership,
+  DealAdmin,
+  DealInput,
+  DealPatch,
+  LoyaltyProgramAdmin,
+  MissingPointsRequest,
+  StoreActivityItem,
+  StoreMemberDetail,
+  RewardAdmin,
+  RewardInput,
+  RewardPatch,
+  UpdateProgramSettingsRequest,
   IssueConnectionCodeRequest,
   IssuedConnectionCode,
   AddOrderItemRequest,
@@ -35,6 +46,9 @@ const LocationParams = OrgParams.extend({ locationId: z.uuid() });
 const ReservationParams = LocationParams.extend({ reservationId: z.uuid() });
 const OrderItemParams = OrgParams.extend({ itemId: z.uuid() });
 const AdjustmentParams = OrgParams.extend({ adjustmentId: z.uuid() });
+const RewardParams = OrgParams.extend({ rewardId: z.uuid() });
+const DealParams = OrgParams.extend({ dealId: z.uuid() });
+const MemberNumberParams = LocationParams.extend({ membershipNumber: z.string().regex(/^[0-9A-Za-z-]{4,32}$/) });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
 export const EnrollmentRequest = z.object({
@@ -200,6 +214,29 @@ export const v1 = {
     status: "implemented", owner: "loyalty",
   }),
 
+  getStoreMember: defineRoute({
+    id: "getStoreMember", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/members/{membershipNumber}",
+    summary: "Find a member by membership number: balance and what they did at this store",
+    description: "Shows first name and last initial only, never contact details. Each lookup is audited.",
+    auth: "staff", permission: "customer.read_membership", params: MemberNumberParams, response: StoreMemberDetail, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found"], status: "implemented", owner: "loyalty",
+  }),
+  listStoreActivity: defineRoute({
+    id: "listStoreActivity", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/activity",
+    summary: "Loyalty activity at this store, newest first",
+    description: "Member orders linked at the counter (and the points they earned), rewards and deals applied, and points requests with their status.",
+    auth: "staff", permission: "loyalty.read", params: LocationParams, query: PageQuery, response: Page(StoreActivityItem), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "loyalty",
+  }),
+  requestMissingPoints: defineRoute({
+    id: "requestMissingPoints", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/loyalty/missing-points",
+    summary: "Ask for points a member missed on a purchase at this store",
+    description: "Points are worked out from the receipt amount with the base earning rate in effect that day. Creates a pending request for corporate to approve. One claim per order; an order already linked at the counter can't be claimed. Receipts up to 30 days old.",
+    auth: "staff", permission: "loyalty.adjust.request", params: LocationParams, body: MissingPointsRequest, response: AdjustmentRequestSummary, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "not_found", "validation_failed", "conflict", "order_already_associated", "loyalty_program_unavailable"],
+    status: "implemented", owner: "loyalty",
+  }),
+
   // ---- Loyalty: organization --------------------------------------------------
   requestAdjustment: defineRoute({
     id: "requestAdjustment", method: "POST", path: "/v1/organizations/{organizationId}/loyalty/adjustments",
@@ -219,6 +256,52 @@ export const v1 = {
     auth: "staff", permission: "loyalty.adjust.approve", params: AdjustmentParams, body: AdjustmentDecisionInput,
     response: AdjustmentRequestSummary, successStatus: 200, errors: ["unauthenticated", "forbidden", "not_found", "conflict", "insufficient_points"],
     status: "implemented", owner: "loyalty",
+  }),
+
+  // ---- Loyalty: program settings, reward menu and deals (corporate) ---------
+  getProgramSettings: defineRoute({
+    id: "getProgramSettings", method: "GET", path: "/v1/organizations/{organizationId}/loyalty/program", summary: "The rewards program and its current settings",
+    description: "program is null until the organization saves its first settings.",
+    auth: "staff", permission: "loyalty.read", params: OrgParams, response: z.object({ program: LoyaltyProgramAdmin.nullable() }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "loyalty",
+  }),
+  updateProgramSettings: defineRoute({
+    id: "updateProgramSettings", method: "PUT", path: "/v1/organizations/{organizationId}/loyalty/program", summary: "Save program settings (publishes a new version now)",
+    description: "Creates the program on first save. Each save publishes a new immutable version effective immediately; purchases made earlier keep the rules that applied then. Tiers and bonus rules carry over.",
+    auth: "staff", permission: "loyalty.configure", params: OrgParams, body: UpdateProgramSettingsRequest, response: LoyaltyProgramAdmin, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "validation_failed"], status: "implemented", owner: "loyalty",
+  }),
+  listRewardCatalog: defineRoute({
+    id: "listRewardCatalog", method: "GET", path: "/v1/organizations/{organizationId}/loyalty/rewards", summary: "Every reward on the menu, any status, cheapest first",
+    auth: "staff", permission: "rewards.read", params: OrgParams, response: z.object({ items: z.array(RewardAdmin) }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "loyalty",
+  }),
+  createReward: defineRoute({
+    id: "createReward", method: "POST", path: "/v1/organizations/{organizationId}/loyalty/rewards", summary: "Add a reward to the menu",
+    auth: "staff", permission: "rewards.manage", params: OrgParams, body: RewardInput, response: RewardAdmin, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed", "loyalty_program_unavailable"], status: "implemented", owner: "loyalty",
+  }),
+  updateReward: defineRoute({
+    id: "updateReward", method: "PATCH", path: "/v1/organizations/{organizationId}/loyalty/rewards/{rewardId}", summary: "Change a reward (price, status, stores, ...)",
+    description: "Rewards already on a member's order keep the points they were added for.",
+    auth: "staff", permission: "rewards.manage", params: RewardParams, body: RewardPatch, response: RewardAdmin, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "validation_failed"], status: "implemented", owner: "loyalty",
+  }),
+  listDealCatalog: defineRoute({
+    id: "listDealCatalog", method: "GET", path: "/v1/organizations/{organizationId}/deals", summary: "Every deal and sign-up gift, any status",
+    auth: "staff", permission: "rewards.read", params: OrgParams, response: z.object({ items: z.array(DealAdmin) }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "loyalty",
+  }),
+  createDeal: defineRoute({
+    id: "createDeal", method: "POST", path: "/v1/organizations/{organizationId}/deals", summary: "Create a deal or sign-up gift",
+    description: "A sign-up gift (audience new_members) is granted to members who join while it is active.",
+    auth: "staff", permission: "rewards.manage", params: OrgParams, body: DealInput, response: DealAdmin, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed"], status: "implemented", owner: "loyalty",
+  }),
+  updateDeal: defineRoute({
+    id: "updateDeal", method: "PATCH", path: "/v1/organizations/{organizationId}/deals/{dealId}", summary: "Change a deal",
+    auth: "staff", permission: "rewards.manage", params: DealParams, body: DealPatch, response: DealAdmin, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "validation_failed"], status: "implemented", owner: "loyalty",
   }),
 } as const;
 

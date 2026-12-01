@@ -6,19 +6,26 @@ import { appendLedger, evaluateTier } from "./earning.js";
 import { balanceOf, lockAccount, requireActiveProgram, versionAt } from "./program.js";
 
 interface Row {
-  id: string; organization_customer_id: string; location_id: string | null; points: string; qualifying_amount_minor: string; reason: string;
+  id: string; organization_customer_id: string; membership_number: string; location_id: string | null; points: string; qualifying_amount_minor: string; reason: string;
   status: AdjustmentRequestSummary["status"]; requested_by: string; reviewed_by: string | null; reviewed_at: Date | null; ledger_entry_id: string | null; created_at: Date;
+  kind: AdjustmentRequestSummary["kind"]; location_name: string | null; order_reference: string | null; purchased_on: string | null; purchase_amount_minor: string | null;
 }
 
-const summary = (r: Row): AdjustmentRequestSummary => ({
-  id: r.id, organizationCustomerId: r.organization_customer_id, locationId: r.location_id, points: Number(r.points), qualifyingAmountMinor: Number(r.qualifying_amount_minor),
+export type AdjustmentRow = Row;
+export const summary = (r: Row): AdjustmentRequestSummary => ({
+  id: r.id, organizationCustomerId: r.organization_customer_id, membershipNumber: r.membership_number, locationId: r.location_id, points: Number(r.points), qualifyingAmountMinor: Number(r.qualifying_amount_minor),
   reason: r.reason, status: r.status, requestedBy: r.requested_by, reviewedBy: r.reviewed_by, reviewedAt: r.reviewed_at?.toISOString() ?? null,
   ledgerEntryId: r.ledger_entry_id, createdAt: r.created_at.toISOString(),
+  kind: r.kind, locationName: r.location_name, orderReference: r.order_reference, purchasedOn: r.purchased_on,
+  purchaseAmountMinor: r.purchase_amount_minor === null ? null : Number(r.purchase_amount_minor),
 });
 
-const SELECT = `select r.id, a.organization_customer_id, r.location_id, r.points, r.qualifying_amount_minor, r.reason, r.status, r.requested_by,
-  r.reviewed_by, r.reviewed_at, r.ledger_entry_id::text, r.created_at
-  from togiva.loyalty_adjustment_requests r join togiva.loyalty_accounts a on a.id = r.loyalty_account_id`;
+export const SELECT = `select r.id, a.organization_customer_id, oc.membership_number, r.location_id, r.points, r.qualifying_amount_minor, r.reason, r.status, r.requested_by,
+  r.reviewed_by, r.reviewed_at, r.ledger_entry_id::text, r.created_at, r.kind, loc.name as location_name, r.order_reference,
+  to_char(r.purchased_on, 'YYYY-MM-DD') as purchased_on, r.purchase_amount_minor
+  from togiva.loyalty_adjustment_requests r join togiva.loyalty_accounts a on a.id = r.loyalty_account_id
+  join togiva.organization_customers oc on oc.id = a.organization_customer_id
+  left join togiva.locations loc on loc.id = r.location_id`;
 
 /**
  * Manual point corrections. A request never changes a balance: a second
