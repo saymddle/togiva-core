@@ -85,8 +85,11 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     return reply.status(500).send({ error: { code: "internal_error", message: "Something went wrong", requestId: req.id } });
   });
 
-  registerRoute(app, db, v1.health, async () => {
-    const ok = await db.pool.query("select 1").then(() => true, () => false);
+  registerRoute(app, db, v1.health, async ({ req }) => {
+    const ok = await db.pool.query("select 1").then(() => true, (err: { code?: string; message?: string }) => {
+      req.log.error({ code: err.code, reason: err.message }, "database health check failed");
+      return false;
+    });
     return { status: "ok" as const, version: deps.version ?? "dev", database: ok ? ("ok" as const) : ("unavailable" as const) };
   });
 
