@@ -74,6 +74,14 @@ describe("enrollment", () => {
     expect(profiles.rows[0].n).toBe(1);
     const me = await h.call(user, "GET", "/v1/me");
     expect(me.body.customerMemberships).toHaveLength(2);
+    expect(me.body.user.firstName).toBe("Sam");
+  });
+
+  it("keeps a name the account already has", async () => {
+    const user = await h.fixtures.user({ firstName: "Samantha" });
+    expect((await h.call(user, "POST", `/v1/me/organizations/${s.org}/enrollment`, { firstName: "Sam", lastName: "Rivera" })).status).toBe(201);
+    const me = await h.call(user, "GET", "/v1/me");
+    expect(me.body.user).toMatchObject({ firstName: "Samantha", lastName: "Rivera" });
   });
 
   it("rejects unknown organizations and non-participating preferred locations", async () => {

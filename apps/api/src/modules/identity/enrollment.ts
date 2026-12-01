@@ -30,6 +30,11 @@ export async function enroll(db: Database, ctx: { userId: string; requestId: str
       [ctx.userId, input.firstName, input.lastName ?? null, input.birthMonth ?? null, input.birthDay ?? null],
     );
     const profileId = profile.rows[0]!.id;
+    // The account's own name (shown in greetings) starts from what they typed when joining, unless they already set one.
+    await tx.query(
+      "update togiva.user_profiles set first_name = coalesce(first_name, $2), last_name = coalesce(last_name, $3) where id = $1",
+      [ctx.userId, input.firstName, input.lastName ?? null],
+    );
     const existing = await tx.query("select id from togiva.organization_customers where organization_id = $1 and customer_profile_id = $2", [organizationId, profileId]);
     if (existing.rowCount) return false;
 

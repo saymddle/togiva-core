@@ -75,7 +75,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **119 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **120 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |
@@ -83,7 +83,7 @@ See `LOYALTY_ENGINE.md`.
 | `packages/shared-types/src/connection-codes.test.ts` | 11 |
 | `packages/api-contracts/src/openapi.test.ts` | 3 |
 | `apps/api/test/connection-codes.test.ts` | 29 |
-| `apps/api/test/identity-and-locations.test.ts` | 13 |
+| `apps/api/test/identity-and-locations.test.ts` | 14 |
 | `apps/api/test/client-access.test.ts` | 6 |
 | `apps/api/test/loyalty-engine.test.ts` | 11 |
 | `apps/api/test/loyalty.test.ts` | 17 |
