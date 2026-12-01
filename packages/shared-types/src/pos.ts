@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CurrencyCode, Timestamp, Uuid } from "./common.js";
 
-export const PosProviderCode = z.enum(["clover", "toast", "square", "fixture"]);
+export const PosProviderCode = z.enum(["clover", "toast", "square", "fixture", "demo"]);
 export type PosProviderCode = z.infer<typeof PosProviderCode>;
 
 export const PosTransactionStatus = z.enum(["open", "paid", "partially_refunded", "refunded", "voided"]);
@@ -100,3 +100,65 @@ export interface PosAdapter {
   /** Only when capabilities.customerAttachToOpenOrder is true. */
   attachCustomerToOrder?(ctx: PosAdapterContext, externalOrderId: string, externalCustomerRef: string): Promise<void>;
 }
+
+// ---------------------------------------------------------------------------
+// Demo register: a stand-in POS for organizations whose real POS is not
+// connected yet. Sales land in pos_transactions (provider "demo") and flow
+// through the same association, earning and refund pipeline as a real POS.
+// ---------------------------------------------------------------------------
+
+/** Which register a store's cashier links orders against. */
+export const LocationRegister = z.object({
+  /** Provider code to send when linking an order, or null when the store has no register connected. */
+  provider: z.string().nullable(),
+  /** True while the organization runs on the demo register. */
+  demo: z.boolean(),
+});
+export type LocationRegister = z.infer<typeof LocationRegister>;
+
+export const DemoRegisterSetting = z.object({
+  enabled: z.boolean(),
+  /** When it was last switched on, if ever. */
+  enabledAt: Timestamp.nullable(),
+});
+export type DemoRegisterSetting = z.infer<typeof DemoRegisterSetting>;
+
+export const DemoSaleItemInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  category: z.string().trim().min(1).max(40).optional(),
+  /** The brand's own product reference, so earning rules that target products still work. */
+  productRef: z.string().trim().min(1).max(80).optional(),
+  quantity: z.number().int().min(1).max(20),
+  unitPriceMinor: z.number().int().min(0).max(100_000),
+});
+export type DemoSaleItemInput = z.infer<typeof DemoSaleItemInput>;
+
+export const CreateDemoSaleRequest = z.object({
+  items: z.array(DemoSaleItemInput).min(1).max(30),
+  /** Discounts taken at the register (a reward or deal applied), as a positive amount. */
+  discountMinor: z.number().int().min(0).max(1_000_000).default(0),
+  taxMinor: z.number().int().min(0).max(1_000_000).default(0),
+  idempotencyKey: z.string().min(8).max(128),
+});
+export type CreateDemoSaleRequest = z.infer<typeof CreateDemoSaleRequest>;
+
+export const DemoSale = z.object({
+  id: Uuid,
+  /** What the cashier types into "POS order number" to link a member. */
+  orderNumber: z.string(),
+  items: z.array(z.object({ name: z.string(), quantity: z.number(), unitPriceMinor: z.number().int(), totalMinor: z.number().int() })),
+  currency: CurrencyCode,
+  subtotalMinor: z.number().int(),
+  discountMinor: z.number().int(),
+  taxMinor: z.number().int(),
+  totalMinor: z.number().int(),
+  refundedMinor: z.number().int(),
+  status: PosTransactionStatus,
+  purchasedAt: Timestamp,
+  /** The member this order was linked to, if any. */
+  member: z.object({ firstName: z.string().nullable(), membershipNumberLast4: z.string() }).nullable(),
+  link: z.enum(["waiting", "earned", "needs_review", "not_counted"]).nullable(),
+  /** Points the member kept from this sale (after any refund), once earned. */
+  points: z.number().int().nullable(),
+});
+export type DemoSale = z.infer<typeof DemoSale>;
