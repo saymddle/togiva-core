@@ -20,6 +20,8 @@ const Env = z.object({
   CORS_ALLOWED_ORIGINS: z.string().default(""),
   TRUST_PROXY: z.coerce.boolean().default(false),
   LOG_LEVEL: z.string().default("info"),
+  /** Shared key for POST /internal/jobs/tick (serverless hosts). Leave unset to disable the endpoint. */
+  JOBS_TICK_KEY: z.string().min(32).optional(),
 });
 export type Env = z.infer<typeof Env>;
 
@@ -33,6 +35,7 @@ export interface AppConfig {
   trustProxy: boolean;
   corsAllowedOrigins: string[];
   logLevel: string;
+  jobsTickKey?: string;
 }
 
 export function parseHmacKeys(spec: string): Map<number, Buffer> {
@@ -63,5 +66,6 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: env.TRUST_PROXY,
     corsAllowedOrigins: env.CORS_ALLOWED_ORIGINS.split(",").map((s) => s.trim()).filter(Boolean),
     logLevel: env.LOG_LEVEL,
+    jobsTickKey: env.JOBS_TICK_KEY,
   };
 }
