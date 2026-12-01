@@ -13,7 +13,7 @@ Each module has one owner (a workstream / thread). Only the owner edits its file
 | Database client, runner, fixtures | `packages/database/src/**` | Database and security | Done |
 | Identity and access | `apps/api/src/auth/**`, `apps/api/src/modules/identity/**`, `apps/api/src/http/**` | Core architecture | Done (me, enrollment, JWT) |
 | Organizations, locations, regions, franchise admin | `apps/api/src/modules/organizations/**` | Core architecture → Corporate workstream for admin endpoints | Read endpoints done; admin CRUD pending |
-| Staff management | `apps/api/src/modules/staff/**` (new) | Franchise workstream (API) | Not started; schema + escalation guard done |
+| Staff management | `apps/api/src/modules/staff/**` | Franchise workstream (API) | Invitations, team lists and removal implemented; regional and franchise-owner roles still set up by TOGIVA |
 | Connection codes | `apps/api/src/modules/connection-codes/**` | Core architecture | Done end to end |
 | Background jobs | `apps/api/src/modules/jobs/**`, `apps/api/src/worker.ts` | Core architecture | Done |
 | Loyalty engine and rewards | `apps/api/src/modules/loyalty/**` | Loyalty workstream | Part 1 done (earning, reversals, wallet, rewards, redemption, adjustments, reconciliation); admin API and expiry next |
