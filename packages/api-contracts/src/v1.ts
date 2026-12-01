@@ -49,6 +49,12 @@ import {
   DemoRegisterSetting,
   DemoSale,
   LocationRegister,
+  CreateStaffInvitationRequest,
+  CreateStoreInvitationRequest,
+  MyStaffInvitation,
+  MyStaffInvitations,
+  StaffDirectory,
+  StaffInvitation,
 } from "@togiva/shared-types";
 import { defineRoute } from "./route.js";
 
@@ -63,6 +69,10 @@ const DealParams = OrgParams.extend({ dealId: z.uuid() });
 const HighlightParams = OrgParams.extend({ highlightId: z.uuid() });
 const ContentImageParams = OrgParams.extend({ imageId: z.uuid() });
 const DemoSaleParams = LocationParams.extend({ saleId: z.uuid() });
+const InvitationParams = OrgParams.extend({ invitationId: z.uuid() });
+const StoreInvitationParams = LocationParams.extend({ invitationId: z.uuid() });
+const StaffUserParams = OrgParams.extend({ userId: z.uuid() });
+const StoreStaffUserParams = LocationParams.extend({ userId: z.uuid() });
 const MemberNumberParams = LocationParams.extend({ membershipNumber: z.string().regex(/^[0-9A-Za-z-]{4,32}$/) });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
@@ -396,6 +406,71 @@ export const v1 = {
     description: "Refused while a real POS connection is active. Turning it off keeps past demo sales and points.",
     auth: "staff", permission: "loyalty.configure", params: OrgParams, body: z.object({ enabled: z.boolean() }), response: DemoRegisterSetting, successStatus: 200,
     errors: ["unauthenticated", "forbidden", "conflict"], status: "implemented", owner: "pos",
+  }),
+
+  // Staff and invitations. Corporate manages everyone from the console; a
+  // store's managers manage their own store's team from the franchise portal.
+  listStaff: defineRoute({
+    id: "listStaff", method: "GET", path: "/v1/organizations/{organizationId}/staff",
+    summary: "Everyone with staff access to the organization, and pending invitations",
+    auth: "staff", permission: "staff.read", params: OrgParams, response: StaffDirectory, successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "identity-access",
+  }),
+  createStaffInvitation: defineRoute({
+    id: "createStaffInvitation", method: "POST", path: "/v1/organizations/{organizationId}/staff-invitations",
+    summary: "Invite someone by email to a corporate role or to a store",
+    description: "Corporate roles take no location; store roles need one. The person signs in (or creates an account) with that email, confirms it, and accepts. A pending invitation for the same email, role and store is replaced. Valid for 14 days.",
+    auth: "staff", permission: "staff.manage", params: OrgParams, body: CreateStaffInvitationRequest, response: StaffInvitation, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  revokeStaffInvitation: defineRoute({
+    id: "revokeStaffInvitation", method: "POST", path: "/v1/organizations/{organizationId}/staff-invitations/{invitationId}/revoke",
+    summary: "Cancel a pending invitation",
+    auth: "staff", permission: "staff.manage", params: InvitationParams, response: StaffInvitation, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  removeStaffMember: defineRoute({
+    id: "removeStaffMember", method: "POST", path: "/v1/organizations/{organizationId}/staff/{userId}/remove",
+    summary: "Take away all of a person's staff access to the organization",
+    description: "Their account and any customer membership stay. Refused for yourself and for the last corporate administrator.",
+    auth: "staff", permission: "staff.manage", params: StaffUserParams, successStatus: 204,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  listStoreStaff: defineRoute({
+    id: "listStoreStaff", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/staff",
+    summary: "A store's team and its pending invitations",
+    auth: "staff", permission: "staff.read", params: LocationParams, response: StaffDirectory, successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "identity-access",
+  }),
+  createStoreInvitation: defineRoute({
+    id: "createStoreInvitation", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/staff-invitations",
+    summary: "Invite someone by email to this store's team",
+    auth: "staff", permission: "staff.manage", params: LocationParams, body: CreateStoreInvitationRequest, response: StaffInvitation, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  revokeStoreInvitation: defineRoute({
+    id: "revokeStoreInvitation", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/staff-invitations/{invitationId}/revoke",
+    summary: "Cancel a pending invitation to this store",
+    auth: "staff", permission: "staff.manage", params: StoreInvitationParams, response: StaffInvitation, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  removeStoreStaffMember: defineRoute({
+    id: "removeStoreStaffMember", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/staff/{userId}/remove",
+    summary: "Take a person off this store's team",
+    description: "Removes their roles at this store only. Refused for yourself.",
+    auth: "staff", permission: "staff.manage", params: StoreStaffUserParams, successStatus: 204,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  listMyStaffInvitations: defineRoute({
+    id: "listMyStaffInvitations", method: "GET", path: "/v1/me/staff-invitations",
+    summary: "Pending staff invitations for the signed-in person's email",
+    auth: "user", response: MyStaffInvitations, successStatus: 200, errors: ["unauthenticated", "conflict"], status: "implemented", owner: "identity-access",
+  }),
+  acceptStaffInvitation: defineRoute({
+    id: "acceptStaffInvitation", method: "POST", path: "/v1/me/staff-invitations/{invitationId}/accept",
+    summary: "Accept a staff invitation sent to your confirmed email",
+    auth: "user", params: z.object({ invitationId: z.uuid() }), response: MyStaffInvitation, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "identity-access",
   }),
 } as const;
 

@@ -63,7 +63,7 @@ See `LOYALTY_ENGINE.md`.
 
 | Area | State | Owner |
 | --- | --- | --- |
-| Staff management API (invite, assign, deactivate) | 🟨 schema + guards | Franchise |
+| Staff management API: invite by email to a corporate role or a store (14-day invitations, replaced on re-invite, accepted only by the matching confirmed email), store managers limited to their own store's store roles, team lists, cancel invitations, remove from a store or the organization (never yourself or the last corporate admin) | ✅ | Console Staff and portal Team screens in mr-cow-applications. No invitation email is sent by TOGIVA yet; the inviter shares the sign-in link |
 | Organization/location/region/franchise admin API | 🟨 schema | Corporate |
 | Campaigns and offers | 🟨 schema | Corporate |
 | Analytics aggregation jobs + reporting API | 🟨 tables | Corporate |
@@ -78,7 +78,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **131 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **140 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |
