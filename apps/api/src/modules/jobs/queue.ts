@@ -60,6 +60,16 @@ export class JobWorker {
         tx.query("update togiva.background_jobs set status = 'succeeded', completed_at = now(), locked_by = null, last_error = null where id = $1", [job.id]));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
+      if (err instanceof RetryLater) {
+        // Waiting is not failing: it doesn't use up an attempt. Re-check at a
+        // pace that grows with the job's age (15 s to 15 min), so a job waiting
+        // on a POS sale for hours never goes dead before its own deadline.
+        await this.db.asService({ userId: null }, (tx) => tx.query(
+          `update togiva.background_jobs set status = 'pending', attempts = greatest(attempts - 1, 0), locked_by = null, last_error = $2,
+                  run_at = now() + make_interval(secs => least(900, greatest(15, extract(epoch from now() - created_at) / 2))) where id = $1`,
+          [job.id, message.slice(0, 2000)]));
+        return;
+      }
       const dead = job.attempts >= job.maxAttempts;
       await this.db.asService({ userId: null }, async (tx) => {
         await tx.query(

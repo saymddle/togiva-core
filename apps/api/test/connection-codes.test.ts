@@ -267,7 +267,8 @@ describe("association and POS confirmation", () => {
     let st = await h.admin.query("select status from togiva.customer_transaction_associations where id = $1", [a.body.id]);
     expect(st.rows[0].status).toBe("pending_pos_confirmation");
     const job = await h.admin.query("select status, attempts from togiva.background_jobs where idempotency_key = $1", [`assoc:${a.body.id}`]);
-    expect(job.rows[0].status).toBe("failed"); // waiting with backoff, not lost
+    // Waiting for the sale is not a failure: still pending, and it hasn't used up its attempts.
+    expect(job.rows[0]).toMatchObject({ status: "pending", attempts: 0 });
 
     await insertPosTransaction(order, "paid");
     await runJobs();

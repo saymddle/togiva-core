@@ -45,6 +45,10 @@ import {
   RewardSummary,
   TransactionAssociation,
   Wallet,
+  CreateDemoSaleRequest,
+  DemoRegisterSetting,
+  DemoSale,
+  LocationRegister,
 } from "@togiva/shared-types";
 import { defineRoute } from "./route.js";
 
@@ -58,6 +62,7 @@ const RewardParams = OrgParams.extend({ rewardId: z.uuid() });
 const DealParams = OrgParams.extend({ dealId: z.uuid() });
 const HighlightParams = OrgParams.extend({ highlightId: z.uuid() });
 const ContentImageParams = OrgParams.extend({ imageId: z.uuid() });
+const DemoSaleParams = LocationParams.extend({ saleId: z.uuid() });
 const MemberNumberParams = LocationParams.extend({ membershipNumber: z.string().regex(/^[0-9A-Za-z-]{4,32}$/) });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
@@ -353,6 +358,44 @@ export const v1 = {
     id: "getContentImage", method: "GET", path: "/v1/organizations/{organizationId}/content-images/{imageId}", summary: "A content photo (public, cached for a year)",
     auth: "public", params: ContentImageParams, successStatus: 200, binaryResponse: { contentTypes: ["image/jpeg", "image/png", "image/webp"] },
     errors: ["not_found"], status: "implemented", owner: "content",
+  }),
+  getLocationRegister: defineRoute({
+    id: "getLocationRegister", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/register",
+    summary: "Which register this store links orders against",
+    description: "The provider code the cashier sends when linking an order, and whether it is the demo register.",
+    auth: "staff", permission: "connection.associate", params: LocationParams, response: LocationRegister, successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "pos",
+  }),
+  listDemoSales: defineRoute({
+    id: "listDemoSales", method: "GET", path: "/v1/organizations/{organizationId}/locations/{locationId}/demo-register/sales",
+    summary: "Recent demo register sales at this store, newest first",
+    auth: "staff", permission: "connection.associate", params: LocationParams, response: z.object({ items: z.array(DemoSale) }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "conflict"], status: "implemented", owner: "pos",
+  }),
+  createDemoSale: defineRoute({
+    id: "createDemoSale", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/demo-register/sales",
+    summary: "Ring up a paid sale on the demo register",
+    description: "Records the sale as the POS would and returns its order number. Linking a member to that order number earns points through the normal pipeline. Refused when the demo register is off.",
+    auth: "staff", permission: "connection.associate", params: LocationParams, body: CreateDemoSaleRequest, response: DemoSale, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed", "conflict"], status: "implemented", owner: "pos",
+  }),
+  refundDemoSale: defineRoute({
+    id: "refundDemoSale", method: "POST", path: "/v1/organizations/{organizationId}/locations/{locationId}/demo-register/sales/{saleId}/refund",
+    summary: "Refund a demo sale in full",
+    description: "Marks the sale refunded, as a POS refund would. A member who earned on it loses those points through the normal reversal.",
+    auth: "staff", permission: "loyalty.adjust.request", params: DemoSaleParams, response: DemoSale, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "conflict"], status: "implemented", owner: "pos",
+  }),
+  getDemoRegister: defineRoute({
+    id: "getDemoRegister", method: "GET", path: "/v1/organizations/{organizationId}/demo-register", summary: "Whether the demo register is on",
+    auth: "staff", permission: "loyalty.read", params: OrgParams, response: DemoRegisterSetting, successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "pos",
+  }),
+  setDemoRegister: defineRoute({
+    id: "setDemoRegister", method: "PUT", path: "/v1/organizations/{organizationId}/demo-register", summary: "Turn the demo register on or off",
+    description: "Refused while a real POS connection is active. Turning it off keeps past demo sales and points.",
+    auth: "staff", permission: "loyalty.configure", params: OrgParams, body: z.object({ enabled: z.boolean() }), response: DemoRegisterSetting, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "conflict"], status: "implemented", owner: "pos",
   }),
 } as const;
 

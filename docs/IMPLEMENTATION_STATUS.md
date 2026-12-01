@@ -50,6 +50,8 @@ See `LOYALTY_ENGINE.md`.
 | Order on the four-digit code: hold one reward + one deal, cashier view/apply on their checkout, hold expiry sweep, inventory | ✅ | Replaces the 16-character redemption token (retired) |
 | Deals (free item, set price, $ or % off; store and per-member limits) and the sign-up gift (granted at enrollment, N days) | ✅ | |
 | Corporate administration API: program settings (publishes a new version), reward menu, deals and sign-up gifts, all audited | ✅ | Console screens in mr-cow-applications |
+| Demo register: stand-in POS while Clover isn't connected (ring up sales with order numbers, link members, points and refund reversals through the real pipeline; corporate on/off switch; refused while a real POS is active), migration 0014 | ✅ | Store portal screen and console switch in mr-cow-applications |
+| Jobs waiting on another system (`RetryLater`) no longer use up attempts, so a link waiting on a POS sale reaches its 24 h review instead of going dead after ~2 h | ✅ | |
 | Home highlights: promo cards for the member app's Home (public live list, corporate create/edit/order/archive with dates, photo upload served with long caching), migration 0013 | ✅ | Console editor and Home cards in mr-cow-applications |
 | Manual adjustments with two-person approval | ✅ | |
 | Ledger reconciliation (`loyalty.reconcile`, hourly) | ✅ | |
@@ -76,7 +78,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **127 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **131 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |
