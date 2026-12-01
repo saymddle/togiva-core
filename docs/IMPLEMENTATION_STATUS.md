@@ -50,6 +50,7 @@ See `LOYALTY_ENGINE.md`.
 | Order on the four-digit code: hold one reward + one deal, cashier view/apply on their checkout, hold expiry sweep, inventory | ✅ | Replaces the 16-character redemption token (retired) |
 | Deals (free item, set price, $ or % off; store and per-member limits) and the sign-up gift (granted at enrollment, N days) | ✅ | |
 | Corporate administration API: program settings (publishes a new version), reward menu, deals and sign-up gifts, all audited | ✅ | Console screens in mr-cow-applications |
+| Home highlights: promo cards for the member app's Home (public live list, corporate create/edit/order/archive with dates, photo upload served with long caching), migration 0013 | ✅ | Console editor and Home cards in mr-cow-applications |
 | Manual adjustments with two-person approval | ✅ | |
 | Ledger reconciliation (`loyalty.reconcile`, hourly) | ✅ | |
 | Points expiry after inactivity (`inactivityExpiryMonths`, daily job) | ✅ | Per-entry expiry (`pointsExpireAfterMonths`) is still not enforced |
@@ -75,7 +76,7 @@ See `LOYALTY_ENGINE.md`.
 
 ## Tests (2026-11-26)
 
-`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **120 passed, 0 failed**.
+`pnpm test` with `TEST_DATABASE_URL` pointing at Postgres 16: **127 passed, 0 failed**.
 
 | Suite | Tests |
 | --- | --- |

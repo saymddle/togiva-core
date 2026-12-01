@@ -26,7 +26,9 @@ export function buildOpenApi(routes: readonly RouteContract[], info: { version: 
     const responses: Record<string, unknown> = {
       [String(r.successStatus)]: r.response
         ? { description: "Success", content: { "application/json": { schema: schema(r.response) } } }
-        : { description: "Success" },
+        : r.binaryResponse
+          ? { description: "Success", content: Object.fromEntries(r.binaryResponse.contentTypes.map((t) => [t, { schema: { type: "string", format: "binary" } }])) }
+          : { description: "Success" },
     };
     const byStatus = new Map<string, string[]>();
     for (const code of r.errors) {

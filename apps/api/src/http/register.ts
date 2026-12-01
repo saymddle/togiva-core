@@ -36,6 +36,7 @@ export function registerRoute<R extends RouteContract>(
   app.route({
     method: route.method,
     url: toFastifyPath(route.path),
+    ...(route.bodyLimitBytes ? { bodyLimit: route.bodyLimitBytes } : {}),
     handler: async (req, reply) => {
       const parse = <S extends z.ZodType | undefined>(schema: S, value: unknown, what: string) => {
         if (!schema) return undefined;
@@ -69,6 +70,8 @@ export function registerRoute<R extends RouteContract>(
       // Contract conformance: outside production every response is validated
       // against the published contract so drift fails tests, not clients.
       if (route.response && process.env.NODE_ENV !== "production") route.response.parse(result);
+      // Binary routes send their own body (with status and headers) in the handler.
+      if (route.binaryResponse) return reply;
       reply.status(status);
       if (status === 204) return reply.send();
       return reply.send(result);

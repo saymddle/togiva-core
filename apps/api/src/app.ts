@@ -9,6 +9,7 @@ import "./http/request-context.js";
 import { ConnectionCodeHasher } from "./modules/connection-codes/crypto.js";
 import { connectionCodeRoutes } from "./modules/connection-codes/routes.js";
 import { ConnectionCodeService } from "./modules/connection-codes/service.js";
+import { contentRoutes } from "./modules/content/routes.js";
 import { enroll } from "./modules/identity/enrollment.js";
 import { ensureUserProfile, getMe } from "./modules/identity/service.js";
 import { loyaltyRoutes } from "./modules/loyalty/routes.js";
@@ -111,6 +112,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   connectionCodeRoutes(app, db, new ConnectionCodeService(db, deps.hasher));
   loyaltyRoutes(app, db);
+  contentRoutes(app, db);
 
   if (deps.jobsTick) {
     const { key, run } = deps.jobsTick;

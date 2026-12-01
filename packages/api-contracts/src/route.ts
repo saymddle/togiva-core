@@ -28,6 +28,10 @@ export interface RouteContract {
   /** 2xx response body; undefined for 204. */
   response?: z.ZodType;
   successStatus: 200 | 201 | 202 | 204;
+  /** Non-JSON success body (e.g. an image); the handler sends it directly. */
+  binaryResponse?: { contentTypes: readonly string[] };
+  /** Larger request body limit than the server default (1 MiB), in bytes. */
+  bodyLimitBytes?: number;
   errors: readonly string[];
   /** "implemented" routes are served by apps/api today; "planned" contracts are fixed but not yet served. */
   status: "implemented" | "planned";

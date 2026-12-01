@@ -17,6 +17,14 @@ import {
   StoreMemberDetail,
   RewardAdmin,
   RewardInput,
+  ContentImage,
+  ContentImageUpload,
+  HomeHighlight,
+  HomeHighlightAdmin,
+  HomeHighlightInput,
+  HomeHighlightPatch,
+  MAX_CONTENT_IMAGE_BYTES,
+  ReorderHighlightsRequest,
   RewardPatch,
   UpdateProgramSettingsRequest,
   IssueConnectionCodeRequest,
@@ -48,6 +56,8 @@ const OrderItemParams = OrgParams.extend({ itemId: z.uuid() });
 const AdjustmentParams = OrgParams.extend({ adjustmentId: z.uuid() });
 const RewardParams = OrgParams.extend({ rewardId: z.uuid() });
 const DealParams = OrgParams.extend({ dealId: z.uuid() });
+const HighlightParams = OrgParams.extend({ highlightId: z.uuid() });
+const ContentImageParams = OrgParams.extend({ imageId: z.uuid() });
 const MemberNumberParams = LocationParams.extend({ membershipNumber: z.string().regex(/^[0-9A-Za-z-]{4,32}$/) });
 const AdjustmentStatus = z.enum(["pending", "approved", "rejected", "applied"]);
 
@@ -302,6 +312,47 @@ export const v1 = {
     id: "updateDeal", method: "PATCH", path: "/v1/organizations/{organizationId}/deals/{dealId}", summary: "Change a deal",
     auth: "staff", permission: "rewards.manage", params: DealParams, body: DealPatch, response: DealAdmin, successStatus: 200,
     errors: ["unauthenticated", "forbidden", "not_found", "validation_failed"], status: "implemented", owner: "loyalty",
+  }),
+
+  // ---- Content: Home highlights (promo cards) -------------------------------
+  listHomeHighlights: defineRoute({
+    id: "listHomeHighlights", method: "GET", path: "/v1/organizations/{organizationId}/home-highlights", summary: "Promo cards to show on the member app's Home screen",
+    description: "Published cards inside their start/end dates, in corporate's order (at most 8). Public, so the app can show them before sign-in.",
+    auth: "public", params: OrgParams, response: z.object({ items: z.array(HomeHighlight) }), successStatus: 200,
+    errors: ["not_found"], status: "implemented", owner: "content",
+  }),
+  listHomeHighlightCatalog: defineRoute({
+    id: "listHomeHighlightCatalog", method: "GET", path: "/v1/organizations/{organizationId}/home-highlights/catalog", summary: "Every Home highlight, any status, in display order",
+    auth: "staff", permission: "campaigns.read", params: OrgParams, response: z.object({ items: z.array(HomeHighlightAdmin) }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden"], status: "implemented", owner: "content",
+  }),
+  createHomeHighlight: defineRoute({
+    id: "createHomeHighlight", method: "POST", path: "/v1/organizations/{organizationId}/home-highlights", summary: "Add a Home highlight (placed last)",
+    auth: "staff", permission: "campaigns.manage", params: OrgParams, body: HomeHighlightInput, response: HomeHighlightAdmin, successStatus: 201,
+    errors: ["unauthenticated", "forbidden", "validation_failed"], status: "implemented", owner: "content",
+  }),
+  updateHomeHighlight: defineRoute({
+    id: "updateHomeHighlight", method: "PATCH", path: "/v1/organizations/{organizationId}/home-highlights/{highlightId}", summary: "Change a Home highlight (text, photo, button, dates, publish, archive)",
+    auth: "staff", permission: "campaigns.manage", params: HighlightParams, body: HomeHighlightPatch, response: HomeHighlightAdmin, successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "not_found", "validation_failed"], status: "implemented", owner: "content",
+  }),
+  reorderHomeHighlights: defineRoute({
+    id: "reorderHomeHighlights", method: "PUT", path: "/v1/organizations/{organizationId}/home-highlights/order", summary: "Set the display order",
+    description: "ids lists cards first to last; cards not listed keep their relative order after them.",
+    auth: "staff", permission: "campaigns.manage", params: OrgParams, body: ReorderHighlightsRequest, response: z.object({ items: z.array(HomeHighlightAdmin) }), successStatus: 200,
+    errors: ["unauthenticated", "forbidden", "validation_failed"], status: "implemented", owner: "content",
+  }),
+  uploadContentImage: defineRoute({
+    id: "uploadContentImage", method: "POST", path: "/v1/organizations/{organizationId}/content-images", summary: "Upload a photo for a Home highlight",
+    description: "JPEG, PNG or WebP, base64, at most 1.5 MB. Clients should resize before upload.",
+    auth: "staff", permission: "campaigns.manage", params: OrgParams, body: ContentImageUpload, response: ContentImage, successStatus: 201,
+    bodyLimitBytes: Math.ceil(MAX_CONTENT_IMAGE_BYTES / 3) * 4 + 4096,
+    errors: ["unauthenticated", "forbidden", "validation_failed"], status: "implemented", owner: "content",
+  }),
+  getContentImage: defineRoute({
+    id: "getContentImage", method: "GET", path: "/v1/organizations/{organizationId}/content-images/{imageId}", summary: "A content photo (public, cached for a year)",
+    auth: "public", params: ContentImageParams, successStatus: 200, binaryResponse: { contentTypes: ["image/jpeg", "image/png", "image/webp"] },
+    errors: ["not_found"], status: "implemented", owner: "content",
   }),
 } as const;
 
