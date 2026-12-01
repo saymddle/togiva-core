@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "worker": "tsx src/worker.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:vercel": "node scripts/build-vercel.mjs"
   },
   "dependencies": {
     "@togiva/api-contracts": "workspace:*",
@@ -17,5 +18,8 @@
     "fastify": "^5.2.0",
     "jose": "^5.9.6",
     "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
   }
 }

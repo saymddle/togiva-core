@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 import { v1 } from "@togiva/api-contracts";
 import type { Database } from "@togiva/database";
@@ -22,6 +23,12 @@ export interface AppDeps {
   trustProxy?: boolean;
   /** Browser origins allowed to call the API (exact match, e.g. https://app.example.com). */
   corsAllowedOrigins?: string[];
+  /**
+   * Scheduler tick for serverless hosts: POST /internal/jobs/tick with the
+   * shared key in x-togiva-jobs-key runs `run` (enqueue periodic jobs and
+   * drain the queue). Not registered when absent.
+   */
+  jobsTick?: { key: string; run: () => Promise<number> };
 }
 
 export function buildApp(deps: AppDeps): FastifyInstance {
@@ -101,5 +108,18 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   connectionCodeRoutes(app, db, new ConnectionCodeService(db, deps.hasher));
   loyaltyRoutes(app, db);
+
+  if (deps.jobsTick) {
+    const { key, run } = deps.jobsTick;
+    const expected = Buffer.from(key);
+    app.post("/internal/jobs/tick", async (req, reply) => {
+      const given = Buffer.from(String(req.headers["x-togiva-jobs-key"] ?? ""));
+      if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+        return reply.status(401).send({ error: { code: "unauthenticated", message: "Missing or wrong jobs key", requestId: req.id } });
+      }
+      const processed = await run();
+      return { processed };
+    });
+  }
   return app;
 }
